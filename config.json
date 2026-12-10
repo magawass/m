@@ -1048,9 +1048,10 @@
   "stampEnabled": true,
   "uploadToggles": {
     "stamp": true,
-    "pasteStudent": false,
+    "pasteStudent": true,
     "passwordGen": true,
     "pasteGrades": false
   },
-  "hideReaccessSetup": true
+  "hideReaccessSetup": true,
+  "hideVoiceEntry": false
 }
