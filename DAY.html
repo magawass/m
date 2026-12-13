@@ -686,6 +686,25 @@ function saveSelectedSubjectsToRepo() {
         overflow-x: hidden;
     }
 
+    /* Data Entry only: swipe the scoring table without dragging a scrollbar.
+       Preserve native vertical page scrolling and horizontal table panning. */
+    #dataEntryPage,
+    #dataEntryPage #studentMarksPanel,
+    #dataEntryPage #studentMarksPanel * {
+        touch-action: pan-x pan-y;
+    }
+    #dataEntryPage,
+    #dataEntryPage #studentMarksPanel .table-wrapper {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+    }
+    #dataEntryPage::-webkit-scrollbar,
+    #dataEntryPage #studentMarksPanel .table-wrapper::-webkit-scrollbar {
+        display: none;
+        width: 0;
+        height: 0;
+    }
+
     /* SURGICAL FIX: Fix grade sheet page on mobile — same treatment as #initialPage.
        Prevents auto-zoom when searching or selecting. Card dimensions unchanged. */
     #gradesPage {
