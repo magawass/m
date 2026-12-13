@@ -677,15 +677,31 @@ function saveSelectedSubjectsToRepo() {
         overflow-x: hidden;
     }
 
-    /* SURGICAL FIX: Fix data entry page on mobile — same treatment as #initialPage.
-       Prevents auto-zoom when entering scores. Card dimensions unchanged. */
+    /* Data entry scrolling follows DAY (59): native browser panning and scroll chaining.
+       Existing card positioning and dimensions are preserved. */
     #dataEntryPage {
-        touch-action: pan-y;
-        overscroll-behavior: contain;
         position: relative;
         left: 0;
         right: 0;
         overflow-x: hidden;
+    }
+
+    /* Data Entry only: allow vertical swiping from anywhere on the page,
+       including score-table cells and score inputs. No scrollbar is needed. */
+    #dataEntryPage,
+    #dataEntryPage * {
+        touch-action: pan-y !important;
+    }
+    #dataEntryPage,
+    #dataEntryPage #studentMarksPanel .table-wrapper {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+    }
+    #dataEntryPage::-webkit-scrollbar,
+    #dataEntryPage #studentMarksPanel .table-wrapper::-webkit-scrollbar {
+        display: none;
+        width: 0;
+        height: 0;
     }
 
     /* SURGICAL FIX: Fix grade sheet page on mobile — same treatment as #initialPage.
@@ -2408,7 +2424,7 @@ src="https://raw.githubusercontent.com/magawass/m/main/logo.png" class="logo" al
 
     <div id="studentMarksPanel" class="hidden">
         <div style="display:flex;margin-top:15px;border:1px solid #6c3483;border-radius:6px;">
-            <div class="table-wrapper" style="flex:1;min-width:0;margin-top:0;border:none;overflow:visible;">
+            <div class="table-wrapper" style="flex:1;min-width:0;margin-top:0;border:none;">
                 <table id="dataEntryTable">
                     <thead>
                         <tr style="background:#ecf0f1;">
@@ -10725,6 +10741,10 @@ async function saveEditedNames() {
     };
   }
 })();
+
+// Data Entry vertical scrolling uses native browser touch panning.
+// This avoids intercepting touchmove, so swipes beginning anywhere on the
+// score table or surrounding page scroll the document naturally.
 </script>
 
 </body>
