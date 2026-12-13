@@ -677,11 +677,9 @@ function saveSelectedSubjectsToRepo() {
         overflow-x: hidden;
     }
 
-    /* SURGICAL FIX: Fix data entry page on mobile — same treatment as #initialPage.
-       Prevents auto-zoom when entering scores. Card dimensions unchanged. */
+    /* Data entry scrolling follows DAY (59): native browser panning and scroll chaining.
+       Existing card positioning and dimensions are preserved. */
     #dataEntryPage {
-        touch-action: pan-y;
-        overscroll-behavior: contain;
         position: relative;
         left: 0;
         right: 0;
@@ -2408,7 +2406,7 @@ src="https://raw.githubusercontent.com/magawass/m/main/logo.png" class="logo" al
 
     <div id="studentMarksPanel" class="hidden">
         <div style="display:flex;margin-top:15px;border:1px solid #6c3483;border-radius:6px;">
-            <div class="table-wrapper" style="flex:1;min-width:0;margin-top:0;border:none;overflow:visible;">
+            <div class="table-wrapper" style="flex:1;min-width:0;margin-top:0;border:none;">
                 <table id="dataEntryTable">
                     <thead>
                         <tr style="background:#ecf0f1;">
