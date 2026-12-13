@@ -686,11 +686,12 @@ function saveSelectedSubjectsToRepo() {
         overflow-x: hidden;
     }
 
-    /* Data Entry only: allow vertical swiping from anywhere on the page,
-       including score-table cells and score inputs. No scrollbar is needed. */
+    /* Data Entry only: swipe the scoring table without dragging a scrollbar.
+       Preserve native vertical page scrolling and horizontal table panning. */
     #dataEntryPage,
     #dataEntryPage * {
-        touch-action: pan-y !important;
+        /* Horizontal gestures stay native; vertical swipes scroll the page below. */
+        touch-action: pan-x;
     }
     #dataEntryPage,
     #dataEntryPage #studentMarksPanel .table-wrapper {
@@ -10742,9 +10743,39 @@ async function saveEditedNames() {
   }
 })();
 
-// Data Entry vertical scrolling uses native browser touch panning.
-// This avoids intercepting touchmove, so swipes beginning anywhere on the
-// score table or surrounding page scroll the document naturally.
+// Data Entry only: vertical swipes from cells, score inputs, or any card area.
+(function () {
+    var page = document.getElementById('dataEntryPage');
+    if (!page) return;
+    var tracking = false, startX = 0, startY = 0, lastY = 0, direction = '';
+    function stopSwipe() { tracking = false; direction = ''; }
+    page.addEventListener('touchstart', function (event) {
+        if (!event.touches || event.touches.length !== 1) { stopSwipe(); return; }
+        var touch = event.touches[0];
+        startX = touch.clientX;
+        startY = lastY = touch.clientY;
+        direction = '';
+        tracking = true;
+    }, false);
+    page.addEventListener('touchmove', function (event) {
+        if (!tracking || !event.touches || event.touches.length !== 1) {
+            stopSwipe(); return;
+        }
+        var touch = event.touches[0];
+        var dx = touch.clientX - startX, dy = touch.clientY - startY;
+        if (!direction) {
+            if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+            direction = Math.abs(dy) > Math.abs(dx) ? 'vertical' : 'horizontal';
+        }
+        if (direction !== 'vertical') return;
+        if (event.cancelable === false) { stopSwipe(); return; }
+        event.preventDefault();
+        window.scrollBy(0, lastY - touch.clientY);
+        lastY = touch.clientY;
+    }, false);
+    page.addEventListener('touchend', stopSwipe, false);
+    page.addEventListener('touchcancel', stopSwipe, false);
+})();
 </script>
 
 </body>
