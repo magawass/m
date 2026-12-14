@@ -2171,6 +2171,20 @@ function saveSelectedSubjectsToRepo() {
 #manebAnalyzerPage .table-wrapper table tbody td { padding: 7px 10px; text-align: center; border: 1px solid #bbb; }
 #manebAnalyzerPage .table-wrapper table tbody tr:nth-child(even) { background: #f2f2f2; }
 #manebAnalyzerPage .table-wrapper table tbody tr:last-child td { border-bottom: none; }
+
+/* Mark/Grade sheets only: finger scrolling anywhere, with no root scrollbar. */
+html.sheetFingerScroll,
+html.sheetFingerScroll body {
+    touch-action: pan-x;
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+}
+html.sheetFingerScroll::-webkit-scrollbar,
+html.sheetFingerScroll body::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+}
 </style>
 </head>
 <body>
@@ -2398,9 +2412,30 @@ src="https://raw.githubusercontent.com/magawass/m/main/logo.png" class="logo" al
     <div id="monitorTableContainer" class="table-wrapper" style="margin-top: 20px;"></div>
 
     <div style="display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 400px; margin: 0 auto;">
+        <button id="archivedReportsOpenBtn" style="max-width: 400px;">Archived Reports View</button>
         <button onclick="backToInitialPage()" style="max-width: 400px;">Logout</button>
         <button onclick="goToPage('sectionSelectorPage')" style="max-width: 400px; background: #2980b9; margin-top: 10px; font-size: 0.85em; padding: 10px;">Change Section</button>
     </div>
+</div>
+
+
+<div id="archivedReportsViewPage" class="page">
+    <h2>Archived Reports View</h2>
+    <button id="archivedReportsBackBtn" class="small-btn">Back</button>
+    <label for="archivedReportsYear">Year</label>
+    <input id="archivedReportsYear" type="text" inputmode="numeric" placeholder="e.g. 2025">
+    <label for="archivedReportsForm">Form</label>
+    <input id="archivedReportsForm" type="text" placeholder="e.g. Form 1" list="archivedReportsForms">
+    <datalist id="archivedReportsForms"><option value="Form 1"></option><option value="Form 2"></option><option value="Form 3"></option><option value="Form 4"></option></datalist>
+    <label for="archivedReportsTerm">Term</label>
+    <input id="archivedReportsTerm" type="text" inputmode="numeric" placeholder="Term 1, 2 or 3 (blank for all terms)" list="archivedReportsTerms">
+    <datalist id="archivedReportsTerms"><option value="Term 1"></option><option value="Term 2"></option><option value="Term 3"></option></datalist>
+    <label for="archivedReportsName">Name / Exam Number</label>
+    <input id="archivedReportsName" type="text" placeholder="Student name or exam number">
+    <button id="archivedReportsViewBtn" class="small-btn">View</button>
+    <p id="archivedReportsStatus" role="status" style="font-size:0.9em;"></p>
+    <div id="archivedReportsMatches" class="table-wrapper"></div>
+    <p style="font-size:0.85em;">Reports use archived scores, year and term, with the same student-portal report layout. Teacher names, fees, next-term dates and grading settings use the currently configured values because the existing archives store scores only.</p>
 </div>
 
 <div id="dataEntryPage" class="page">
@@ -6086,6 +6121,7 @@ async function viewResultForRow(studentIndex) {
 
 // SURGICAL FIX - Password logic when disabled
 async function loadResults(isStudentPortal) {
+    _archivedReportsActive = false;
     try {
         const form = document.getElementById('selectedForm').value;
         const studentNumber = document.getElementById('studentNumberInput').value.trim().toUpperCase();
@@ -6330,6 +6366,11 @@ async function loadResults(isStudentPortal) {
 }
 
 function handleProgressBack() {
+    if (_archivedReportsActive) {
+        _archivedReportsActive = false;
+        goToPage('archivedReportsViewPage');
+        return;
+    }
     if (lastCallingPage === 'initialPage') {
         goToPage('initialPage');
         // Refresh student list if class and school are already selected
@@ -10755,6 +10796,264 @@ async function saveEditedNames() {
   }
 })();
 
+
+// Scoped archive viewer: does not change the existing uploads/archive tools.
+var _archivedReportsActive = false;
+var _archivedReportsBusy = false;
+var _archivedReportsSearchId = 0;
+function openArchivedReportsView() {
+    _archivedReportsActive = false;
+    goToPage('archivedReportsViewPage');
+}
+async function searchArchivedReportsView() {
+    if (_archivedReportsBusy) return;
+    var year = document.getElementById('archivedReportsYear').value.trim();
+    var form = document.getElementById('archivedReportsForm').value.trim().toLowerCase().replace(/\s+/g, '');
+    if (/^[1-4]$/.test(form)) form = 'form' + form;
+    var term = document.getElementById('archivedReportsTerm').value.trim().toLowerCase().replace(/^term\s*/, '');
+    var query = document.getElementById('archivedReportsName').value.trim().toLowerCase();
+    var status = document.getElementById('archivedReportsStatus');
+    var results = document.getElementById('archivedReportsMatches');
+    results.textContent = '';
+    if (!/^\d{4}$/.test(year) || !/^form[1-4]$/.test(form)) {
+        status.textContent = 'Enter a four-digit year and Form 1, 2, 3 or 4.';
+        return;
+    }
+    if (term && !/^[1-3]$/.test(term)) {
+        status.textContent = 'Enter Term 1, 2 or 3, or leave Term blank for all terms.';
+        return;
+    }
+    var token = getDecryptedToken();
+    if (!token) { status.textContent = 'Authorization Code required to view archives. Please sign in with your existing authorization.'; return; }
+    var searchId = ++_archivedReportsSearchId;
+    var base = ARCHIVE_API_BASE;
+    _archivedReportsBusy = true;
+    document.getElementById('archivedReportsViewBtn').disabled = true;
+    status.textContent = 'Searching archived reports...';
+    try {
+        var response = await fetch(base, {headers: {'Authorization': 'Bearer ' + token}});
+        if (!response.ok) throw new Error('Unable to access the archive repository (' + response.status + ').');
+        var files = await response.json();
+        if (!Array.isArray(files)) throw new Error('Unexpected archive repository response.');
+        var count = 0;
+        for (var f = 0; f < files.length; f++) {
+            var metadata = /^(form[1-4])_(\d{4})_Term([1-3])\.csv$/i.exec(files[f].name);
+            if (!metadata || metadata[1].toLowerCase() !== form || metadata[2] !== year) continue;
+            if (term && metadata[3] !== term) continue;
+            var fileResponse = await fetch(base + encodeURIComponent(files[f].name), {headers: {'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github.raw+json'}});
+            if (!fileResponse.ok) throw new Error('Unable to read ' + files[f].name + ' (' + fileResponse.status + ').');
+            var data = normalizeCSVData(await fileResponse.text());
+            for (var i = 0; i < data.length; i++) {
+                var student = data[i];
+                var name = String(student["STUDENT'S NAME"] || '');
+                var examNo = String(student['Exam Number'] || '');
+                if (query && name.toLowerCase().indexOf(query) < 0 && examNo.toLowerCase().indexOf(query) < 0) continue;
+                if (searchId !== _archivedReportsSearchId) return;
+                var match = {student: student, allStudents: data, form: form, year: year, term: 'Term' + metadata[3]};
+                var row = document.createElement('div');
+                row.style.cssText = 'border-bottom:1px solid #ddd;padding:10px;text-align:left;';
+                var description = document.createElement('span');
+                description.textContent = name + ' | ' + examNo + ' | Form ' + form.slice(-1) + ' | ' + year + ' | Term ' + metadata[3] + ' ';
+                row.appendChild(description);
+                var view = document.createElement('button');
+                view.className = 'small-btn';
+                view.textContent = 'View';
+                (function (archivedMatch) {
+                    view.addEventListener('click', function () { showArchivedPortalReport(archivedMatch); }, false);
+                })(match);
+                row.appendChild(view);
+                results.appendChild(row);
+                count++;
+            }
+        }
+        status.textContent = count ? count + ' archived report(s) found. Select View beside the required student and term.' : 'No archived reports found for these details.';
+    } catch (error) {
+        status.textContent = 'Archive search failed: ' + safeMsg(error);
+    } finally {
+        _archivedReportsBusy = false;
+        document.getElementById('archivedReportsViewBtn').disabled = false;
+    }
+}
+async function showArchivedPortalReport(match) {
+    if (_archivedReportsBusy) return;
+    _archivedReportsBusy = true;
+    try {
+        if (!currentConfig) await initializeConfig(null);
+        if (!currentConfig) throw new Error('Report configuration unavailable.');
+        var form = match.form;
+        var student = match.student;
+        var studentNumber = String(student['Exam Number'] || '').trim().toUpperCase();
+        var data = match.allStudents;
+        showLoading();
+        _archivedReportsActive = true;
+        const studentsWithMetrics = [];
+        for (const s of data) {
+            const metrics = await calculateStudentMetrics(s, form);
+            studentsWithMetrics.push({
+                examNo: s["Exam Number"],
+                metric: metrics.overallMetric,
+                rankable: metrics.rankable,
+                remark: metrics.overallRemark
+            });
+        }
+
+        studentsWithMetrics.sort((a, b) => a.metric - b.metric);
+        let rankableStudents = studentsWithMetrics.filter(s => s.rankable);
+        rankableStudents = rankStudentsByGradeSheetOrder(rankableStudents);
+        const totalRankableStudents = rankableStudents.length;
+
+        const studentMetrics = await calculateStudentMetrics(student, form);
+        updateLoadingPercent(75);
+
+        document.getElementById('reportStudentName').textContent = student["STUDENT'S NAME"] || '-';
+        document.getElementById('reportForm').textContent = form.toUpperCase();
+        document.getElementById('reportExamNo').textContent = studentNumber;
+        document.getElementById('reportTerm').textContent = match.term.replace(/^Term/i, '');
+        document.getElementById('reportYear').textContent = match.year;
+        document.getElementById('reportSex').textContent = student["Sex"] || '-';
+
+        const reportBody = document.getElementById('reportBody');
+        reportBody.innerHTML = '';
+
+        const sortedSubjects = [...ALL_SUBJECTS].sort();
+
+        // --- SURGICAL FIX: Check if student wrote any subjects ---
+        let studentWroteAny = false;
+        sortedSubjects.forEach(subject => {
+            if (currentConfig && currentConfig.hiddenSubjects && currentConfig.hiddenSubjects[form] && currentConfig.hiddenSubjects[form][subject]) {
+                return;
+            }
+            const rawScore = student[subject];
+            if (rawScore !== undefined && rawScore !== null && rawScore.toString().trim() !== '') {
+                studentWroteAny = true;
+            }
+        });
+
+        sortedSubjects.forEach(subject => {
+            // --- SURGICAL FIX: Skip hidden subjects ---
+            if (currentConfig && currentConfig.hiddenSubjects && currentConfig.hiddenSubjects[form] && currentConfig.hiddenSubjects[form][subject]) {
+                return; 
+            }
+
+            const rawScore = student[subject];
+            let hasScore = rawScore !== undefined && rawScore !== null && rawScore.toString().trim() !== '';
+            let displayScore = '';
+            let grade = '';
+            let remark = '';
+
+            if (hasScore) {
+                displayScore = rawScore;
+                const gr = getGradeAndRemark(form, rawScore);
+                grade = gr.grade;
+                remark = gr.remark;
+            }
+
+            const teacher = hasScore ? (currentConfig.teachers[form][subject] || DEFAULT_TEACHER) : '';
+
+            const posMap = computeSubjectPositions(form, subject, data);
+            const subjectPos = hasScore ? (posMap[studentNumber] || '') : '';
+
+            if (form === 'form1' || form === 'form2') {
+                remark = hasScore ? lowerFormRemarkFromGrade(grade) : '';
+            }
+
+            const row = reportBody.insertRow();
+            row.insertCell().textContent = subject;
+            row.insertCell().textContent = displayScore;
+            row.insertCell().textContent = grade;
+            row.insertCell().textContent = subjectPos;
+            row.insertCell().textContent = remark;
+            row.insertCell().textContent = teacher;
+        });
+
+        // Last table row: AVERAGE (forms 1&2) under SCORE column, or AGGREGATE (forms 3&4) under GRADE column
+        const isUpper = form === 'form3' || form === 'form4';
+        const lastRow = reportBody.insertRow();
+        const labelCell = lastRow.insertCell();
+        labelCell.style.fontWeight = 'bold';
+        labelCell.textContent = isUpper ? 'AGGREGATE' : 'AVERAGE (BEST 6)';
+        // SCORE column
+        if (isUpper) {
+            lastRow.insertCell(); // empty SCORE cell
+        } else {
+            const avgCell = lastRow.insertCell();
+            avgCell.textContent = studentMetrics.average > 0 ? studentMetrics.average.toFixed(1) : '-';
+        }
+        // GRADE column
+        if (isUpper) {
+            const aggCell = lastRow.insertCell();
+            aggCell.textContent = studentMetrics.aggregate !== '-' ? studentMetrics.aggregate : '-';
+        } else {
+            lastRow.insertCell(); // empty GRADE cell
+        }
+        lastRow.insertCell(); // POSITION column (empty)
+        lastRow.insertCell(); // REMARKS column (empty)
+        lastRow.insertCell(); // TEACHER column (empty)
+
+        let overallRank = 'N/A';
+        let positionNum = null;
+        if (studentMetrics.rankable) {
+            const studentMetric = rankableStudents.find(s => s.examNo === studentNumber);
+            if (studentMetric) {
+                positionNum = studentMetric.__pos;
+                overallRank = studentMetric.__pos;
+            }
+        }
+
+        // Summary line: forms 1&2 get TOTAL SCORES, forms 3&4 get just POSITION
+        const summaryDiv = document.getElementById('reportSummary').querySelector('div');
+        if (isUpper) {
+            summaryDiv.innerHTML = 'POSITION : <strong><span id="reportPosition">' + overallRank + '</span></strong>&nbsp;&nbsp;&nbsp;&nbsp;OUT OF: <strong><span id="reportTotalStudents">' + totalRankableStudents + '</span></strong>&nbsp;&nbsp;&nbsp;&nbsp;STATUS: <strong><span id="reportStatus">' + computeFinalRemark(form, student) + '</span></strong>';
+        } else {
+            summaryDiv.innerHTML = 'TOTAL SCORES: <strong><span id="reportTotalScores">' + (studentMetrics.totalScore > 0 ? studentMetrics.totalScore : '0') + '</span></strong>&nbsp;&nbsp;&nbsp;&nbsp;POSITION : <strong><span id="reportPosition">' + overallRank + '</span></strong>&nbsp;&nbsp;&nbsp;&nbsp;OUT OF: <strong><span id="reportTotalStudents">' + totalRankableStudents + '</span></strong>&nbsp;&nbsp;&nbsp;&nbsp;STATUS: <strong><span id="reportStatus">' + computeFinalRemark(form, student) + '</span></strong>';
+        }
+
+        document.getElementById('reportPosition').textContent = overallRank;
+        document.getElementById('reportTotalStudents').textContent = totalRankableStudents;
+        const statusVal = computeFinalRemark(form, student);
+        document.getElementById('reportStatus').textContent = statusVal;
+
+        // Auto-generate comments (blank if student wrote no subjects)
+        if (studentWroteAny) {
+            document.getElementById('reportTeacherComment').textContent = generateTeacherComment(form, student, studentMetrics.average, 0, ALL_SUBJECTS.length);
+            document.getElementById('reportHeadComment').textContent = generateHeadComment(form, student, studentMetrics.average, 0, ALL_SUBJECTS.length, positionNum, totalRankableStudents);
+        } else {
+            document.getElementById('reportTeacherComment').textContent = '';
+            document.getElementById('reportHeadComment').textContent = '';
+        }
+
+        // Next term opens and fees from config
+        document.getElementById('reportNextTerm').textContent = currentConfig.nextTermOpens || '-';
+        document.getElementById('reportFees').textContent = currentConfig.fees || '-';
+
+        document.getElementById('gradeKeyPlaceholder').innerHTML = getGradeKeyTableHTML(form);
+
+        _populateStampOnReport();
+
+        updateLoadingPercent(100);
+        hideLoading();
+        goToPage('progressReport');
+    } catch (error) {
+        _archivedReportsActive = false;
+        hideLoading();
+        document.getElementById('archivedReportsStatus').textContent = 'Unable to open archived report: ' + safeMsg(error);
+        goToPage('archivedReportsViewPage');
+    } finally {
+        _archivedReportsBusy = false;
+    }
+}
+document.getElementById('archivedReportsOpenBtn').addEventListener('click', openArchivedReportsView, false);
+document.getElementById('archivedReportsBackBtn').addEventListener('click', function () {
+    _archivedReportsActive = false;
+    goToPage('adminHomePage');
+}, false);
+document.getElementById('archivedReportsViewBtn').addEventListener('click', searchArchivedReportsView, false);
+['archivedReportsYear', 'archivedReportsForm', 'archivedReportsTerm', 'archivedReportsName'].forEach(function (id) {
+    document.getElementById(id).addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' || event.keyCode === 13) searchArchivedReportsView();
+    }, false);
+});
+
 // Data Entry, Mark Sheet and Grade Sheet: same vertical swipe behavior.
 (function () {
     function bindTableSwipe(page) {
@@ -10789,8 +11088,87 @@ async function saveEditedNames() {
     page.addEventListener('touchcancel', stopSwipe, false);
     }
     bindTableSwipe(document.getElementById('dataEntryPage'));
-    bindTableSwipe(document.getElementById('scoreSheetView'));
-    bindTableSwipe(document.getElementById('gradesPage'));
+
+})();
+
+// Mark/Grade sheets only: handle vertical finger swipes across the whole screen.
+(function () {
+    var root = document.documentElement;
+    function activeSheet() {
+        var mark = document.getElementById('scoreSheetView');
+        var grade = document.getElementById('gradesPage');
+        if (mark && mark.style.display === 'block') return mark;
+        if (grade && grade.style.display === 'block') return grade;
+        return null;
+    }
+    function syncSheetScroll() {
+        if (activeSheet()) root.classList.add('sheetFingerScroll');
+        else root.classList.remove('sheetFingerScroll');
+    }
+    var previousGoToPage = window.goToPage;
+    if (previousGoToPage) {
+        window.goToPage = function (pageId) {
+            var result = previousGoToPage.apply(this, arguments);
+            syncSheetScroll();
+            return result;
+        };
+    }
+    syncSheetScroll();
+    var moveOptions = false;
+    try {
+        var probe = function () {};
+        var options = Object.defineProperty({}, 'passive', {
+            get: function () { moveOptions = {passive: false}; return false; }
+        });
+        window.addEventListener('sheetScrollProbe', probe, options);
+        window.removeEventListener('sheetScrollProbe', probe, options);
+    } catch (ignore) {}
+    var page = null, tracking = false, startX = 0, startY = 0, lastY = 0;
+    var direction = '', scrollers = [];
+    function stopSwipe() { tracking = false; direction = ''; page = null; scrollers = []; }
+    document.addEventListener('touchstart', function (event) {
+        stopSwipe();
+        page = activeSheet();
+        if (!page || !event.touches || event.touches.length !== 1) return;
+        var touch = event.touches[0];
+        startX = touch.clientX; startY = lastY = touch.clientY;
+        tracking = true;
+        var node = event.target;
+        if (node && node.nodeType !== 1) node = node.parentElement;
+        // Respect existing landscape table scroll areas, without changing their sizes.
+        if (node && page.contains(node)) {
+            while (node && node !== document.body) {
+                var overflow = window.getComputedStyle(node).overflowY;
+                if ((overflow === 'auto' || overflow === 'scroll') && node.scrollHeight > node.clientHeight) scrollers.push(node);
+                if (node === page) break;
+                node = node.parentElement;
+            }
+        }
+    }, false);
+    document.addEventListener('touchmove', function (event) {
+        if (!tracking || activeSheet() !== page || !event.touches || event.touches.length !== 1) {
+            stopSwipe(); return;
+        }
+        var touch = event.touches[0];
+        var dx = touch.clientX - startX, dy = touch.clientY - startY;
+        if (!direction) {
+            if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+            direction = Math.abs(dy) > Math.abs(dx) ? 'vertical' : 'horizontal';
+        }
+        if (direction !== 'vertical') return;
+        if (event.cancelable === false) { stopSwipe(); return; }
+        event.preventDefault();
+        var remaining = lastY - touch.clientY;
+        for (var i = 0; i < scrollers.length && remaining !== 0; i++) {
+            var before = scrollers[i].scrollTop;
+            scrollers[i].scrollTop += remaining;
+            remaining -= scrollers[i].scrollTop - before;
+        }
+        if (remaining !== 0) window.scrollBy(0, remaining);
+        lastY = touch.clientY;
+    }, moveOptions);
+    document.addEventListener('touchend', stopSwipe, false);
+    document.addEventListener('touchcancel', stopSwipe, false);
 })();
 </script>
 
