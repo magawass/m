@@ -686,20 +686,32 @@ function saveSelectedSubjectsToRepo() {
         overflow-x: hidden;
     }
 
-    /* Data Entry only: swipe the scoring table without dragging a scrollbar.
+    /* Data Entry, Mark Sheet and Grade Sheet: swipe tables without dragging a scrollbar.
        Preserve native vertical page scrolling and horizontal table panning. */
     #dataEntryPage,
-    #dataEntryPage * {
+    #dataEntryPage *,
+    #scoreSheetView,
+    #scoreSheetView *,
+    #gradesPage,
+    #gradesPage * {
         /* Horizontal gestures stay native; vertical swipes scroll the page below. */
         touch-action: pan-x;
     }
     #dataEntryPage,
-    #dataEntryPage #studentMarksPanel .table-wrapper {
+    #dataEntryPage #studentMarksPanel .table-wrapper,
+    #scoreSheetView,
+    #scoreSheetView .table-wrapper,
+    #gradesPage,
+    #gradesPage .table-wrapper {
         -ms-overflow-style: none;
         scrollbar-width: none;
     }
     #dataEntryPage::-webkit-scrollbar,
-    #dataEntryPage #studentMarksPanel .table-wrapper::-webkit-scrollbar {
+    #dataEntryPage #studentMarksPanel .table-wrapper::-webkit-scrollbar,
+    #scoreSheetView::-webkit-scrollbar,
+    #scoreSheetView .table-wrapper::-webkit-scrollbar,
+    #gradesPage::-webkit-scrollbar,
+    #gradesPage .table-wrapper::-webkit-scrollbar {
         display: none;
         width: 0;
         height: 0;
@@ -708,8 +720,8 @@ function saveSelectedSubjectsToRepo() {
     /* SURGICAL FIX: Fix grade sheet page on mobile — same treatment as #initialPage.
        Prevents auto-zoom when searching or selecting. Card dimensions unchanged. */
     #gradesPage {
-        touch-action: pan-y;
-        overscroll-behavior: contain;
+        touch-action: pan-x;
+        overscroll-behavior: auto;
         position: relative;
         left: 0;
         right: 0;
@@ -730,8 +742,8 @@ function saveSelectedSubjectsToRepo() {
     /* SURGICAL FIX: Fix mark sheet view (#scoreSheetView) search box on mobile.
        Prevents auto-zoom when entering text into the search box. Card and container dimensions unchanged. */
     #scoreSheetView {
-        touch-action: pan-y;
-        overscroll-behavior: contain;
+        touch-action: pan-x;
+        overscroll-behavior: auto;
         position: relative;
         left: 0;
         right: 0;
@@ -10743,9 +10755,9 @@ async function saveEditedNames() {
   }
 })();
 
-// Data Entry only: vertical swipes from cells, score inputs, or any card area.
+// Data Entry, Mark Sheet and Grade Sheet: same vertical swipe behavior.
 (function () {
-    var page = document.getElementById('dataEntryPage');
+    function bindTableSwipe(page) {
     if (!page) return;
     var tracking = false, startX = 0, startY = 0, lastY = 0, direction = '';
     function stopSwipe() { tracking = false; direction = ''; }
@@ -10775,6 +10787,10 @@ async function saveEditedNames() {
     }, false);
     page.addEventListener('touchend', stopSwipe, false);
     page.addEventListener('touchcancel', stopSwipe, false);
+    }
+    bindTableSwipe(document.getElementById('dataEntryPage'));
+    bindTableSwipe(document.getElementById('scoreSheetView'));
+    bindTableSwipe(document.getElementById('gradesPage'));
 })();
 </script>
 
