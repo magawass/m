@@ -459,10 +459,6 @@ function populateDataSubjectSelect() {
     if (!sel) return;
     sel.innerHTML = '<option value="">-- Select Subject --</option>';
     ALL_SUBJECTS.forEach(s => {
-        // --- SURGICAL FIX: Check Visibility (subject hidden from portal) ---
-        if (currentConfig && currentConfig.hiddenSubjects && currentConfig.hiddenSubjects[form] && currentConfig.hiddenSubjects[form][s]) {
-            return; // Skip hidden subjects
-        }
         // --- SURGICAL FIX: Check Hide/Unhide Score Entry ---
         if (currentConfig && currentConfig.locks && currentConfig.locks[form] && currentConfig.locks[form][s]) {
             return; // Skip subjects with hidden score entry
@@ -2159,6 +2155,58 @@ function saveSelectedSubjectsToRepo() {
 #manebAnalyzerPage .table-wrapper table tbody td { padding: 7px 10px; text-align: center; border: 1px solid #bbb; }
 #manebAnalyzerPage .table-wrapper table tbody tr:nth-child(even) { background: #f2f2f2; }
 #manebAnalyzerPage .table-wrapper table tbody tr:last-child td { border-bottom: none; }
+
+    /* === SURGICAL FIX: Android/mobile browser rendering compatibility ===
+       Add safe sizing and native touch scrolling without changing card dimensions. */
+    html {
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+        width: 100%;
+        min-height: 100%;
+    }
+    body {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        overflow-x: hidden;
+        -webkit-overflow-scrolling: touch;
+    }
+    .page, #progressReport, #briefReport {
+        min-width: 0;
+        max-width: 100%;
+    }
+    img, video, canvas, svg {
+        max-width: 100%;
+    }
+    .table-wrapper {
+        max-width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior-x: contain;
+    }
+    select, input, textarea, button {
+        max-width: 100%;
+    }
+    @media screen and (max-width: 767px) {
+        body {
+            align-items: flex-start;
+            padding-left: max(8px, env(safe-area-inset-left));
+            padding-right: max(8px, env(safe-area-inset-right));
+        }
+        .page {
+            min-width: 0;
+            overflow-x: hidden;
+        }
+        .table-wrapper {
+            width: 100%;
+        }
+        .page, .page * {
+            overflow-wrap: anywhere;
+        }
+        .page table {
+            max-width: 100%;
+        }
+    }
 </style>
 </head>
 <body>
@@ -2525,26 +2573,6 @@ src="https://raw.githubusercontent.com/magawass/m/main/logo.png" class="logo" al
     <p id="stampSaveStatus" style="font-size:0.85em; margin-top:8px; color:#27ae60; display:none;"></p>
     </div>
 
-    <hr style="margin: 20px 0; border: 1px solid #eee;">
-    <!-- --- SURGICAL FIX: SUBJECT VISIBILITY --- -->
-    <h3>Subject Visibility Control</h3>
-    <p style="font-size: 0.9em; color: #7f8c8d;">Select a class and subject to hide/unhide from reports and data entry.</p>
-    
-    <label for="visibilityClassSelect">Select Class:</label>
-    <select id="visibilityClassSelect" onchange="updateVisibilityUI()">
-        <option value="form1">Form 1</option>
-        <option value="form2">Form 2</option>
-        <option value="form3">Form 3</option>
-        <option value="form4">Form 4</option>
-    </select>
-
-    <label for="visibilitySubjectSelect">Select Subject:</label>
-    <select id="visibilitySubjectSelect" onchange="updateVisibilityUI()"></select>
-
-    <div style="margin-top: 15px; display: flex; align-items: center; justify-content: center; gap: 10px;">
-        <input type="checkbox" id="hideSubjectCheckbox" onchange="toggleSubjectVisibility()" style="width: 20px; height: 20px; margin: 0;">
-        <label for="hideSubjectCheckbox" style="margin: 0; font-weight: bold;">Hide this subject from Portal & Entries</label>
-    </div>
 
     <hr style="margin: 20px 0; border: 1px solid #eee;">
     <h3>Assign Subject Teachers (Per Class)</h3>
@@ -2571,6 +2599,14 @@ src="https://raw.githubusercontent.com/magawass/m/main/logo.png" class="logo" al
     </select>
     <input type="file" id="csvUpload" accept=".csv">
     <button onclick="uploadCSV()">Upload CSV</button>
+
+    <hr style="margin: 20px 0; border: 1px solid #ccc;">
+    <label for="deleteDropdown">Select File to Delete:</label>
+    <select id="deleteDropdown">
+        <option value="">-- Select CSV File --</option>
+    </select>
+    <button onclick="deleteCSV()">Delete Selected CSV</button>
+    <button onclick="refreshFileList()">↻ Refresh List</button>
 
     <div id="setupPasteStudentSection" style="display:block;">
     <hr style="margin: 20px 0; border: 1px solid #ccc;">
@@ -2646,13 +2682,27 @@ src="https://raw.githubusercontent.com/magawass/m/main/logo.png" class="logo" al
     </select>
     <button onclick="clearScoresForClass()" style="background: #e74c3c;">Clear Scores</button>
 
-    <hr style="margin: 20px 0; border: 1px solid #ccc;">
-    <label for="deleteDropdown">Select File to Delete:</label>
-    <select id="deleteDropdown">
-        <option value="">-- Select CSV File --</option>
+
+    <hr style="margin: 20px 0; border: 1px solid #eee;">
+    <!-- --- SURGICAL FIX: SUBJECT VISIBILITY --- -->
+    <h3>Subject Visibility Control</h3>
+    <p style="font-size: 0.9em; color: #7f8c8d;">Select a class and subject to hide/unhide on progress reports only.</p>
+    
+    <label for="visibilityClassSelect">Select Class:</label>
+    <select id="visibilityClassSelect" onchange="updateVisibilityUI()">
+        <option value="form1">Form 1</option>
+        <option value="form2">Form 2</option>
+        <option value="form3">Form 3</option>
+        <option value="form4">Form 4</option>
     </select>
-    <button onclick="deleteCSV()">Delete Selected CSV</button>
-    <button onclick="refreshFileList()">↻ Refresh List</button>
+
+    <label for="visibilitySubjectSelect">Select Subject:</label>
+    <select id="visibilitySubjectSelect" onchange="updateVisibilityUI()"></select>
+
+    <div style="margin-top: 15px; display: flex; align-items: center; justify-content: center; gap: 10px;">
+        <input type="checkbox" id="hideSubjectCheckbox" onchange="toggleSubjectVisibility()" style="width: 20px; height: 20px; margin: 0;">
+        <label for="hideSubjectCheckbox" style="margin: 0; font-weight: bold;">Hide this subject from Progress Reports only</label>
+    </div>
 
 <hr style="margin: 20px 0; border: 1px solid #ccc;">
 <h3>Hide / Unhide Subject Score Entry</h3>
@@ -3217,10 +3267,6 @@ function computeBestSixAggregate(form, student) {
     let values = [];
 
     for (const subject of ALL_SUBJECTS) {
-        // --- SURGICAL FIX: Skip hidden subjects ---
-        if (currentConfig && currentConfig.hiddenSubjects && currentConfig.hiddenSubjects[form] && currentConfig.hiddenSubjects[form][subject]) {
-            continue;
-        }
         
         const score = student[subject];
         if (!score) continue;
@@ -3254,10 +3300,6 @@ function computeFinalRemark(form, student) {
     function upperPass(g){ return parseInt(g) <= 8; }
 
     for (const subject of ALL_SUBJECTS) {
-        // --- SURGICAL FIX: Skip hidden subjects ---
-        if (currentConfig && currentConfig.hiddenSubjects && currentConfig.hiddenSubjects[form] && currentConfig.hiddenSubjects[form][subject]) {
-            continue;
-        }
 
         const s = student[subject];
         if (!s) continue;
@@ -3531,10 +3573,6 @@ function isStudentPass(form, student) {
     function upperPass(g){ return parseInt(g) <= 8; }
 
     for (const subject of ALL_SUBJECTS) {
-        // --- SURGICAL FIX: Skip hidden subjects ---
-        if (currentConfig && currentConfig.hiddenSubjects && currentConfig.hiddenSubjects[form] && currentConfig.hiddenSubjects[form][subject]) {
-            continue;
-        }
 
         const raw = student[subject];
         if (!raw) continue;
@@ -4323,7 +4361,6 @@ async function handleSaveConfig() {
         gradeKeyUpper: currentConfig.gradeKeyUpper,
         gradeKeys: currentConfig.gradeKeys || {},
         teachers: {},
-        hiddenSubjects: currentConfig.hiddenSubjects || {},
         locks: currentConfig.locks || {},
         dayPasswordEnabled: currentConfig.dayPasswordEnabled !== undefined ? currentConfig.dayPasswordEnabled : (currentConfig.passwordEnabled !== false),
         odlPasswordEnabled: currentConfig.odlPasswordEnabled !== undefined ? currentConfig.odlPasswordEnabled : (currentConfig.passwordEnabled !== false),
@@ -6487,10 +6524,6 @@ async function loadBriefResults() {
     const sortedSubjects = [...ALL_SUBJECTS].sort();
 
     sortedSubjects.forEach(subject => {
-        // --- SURGICAL FIX: Skip hidden subjects ---
-        if (currentConfig && currentConfig.hiddenSubjects && currentConfig.hiddenSubjects[form] && currentConfig.hiddenSubjects[form][subject]) {
-            return;
-        }
 
         const rawScore = student[subject];
         let displayScore = '-';
@@ -6556,10 +6589,6 @@ async function calculateStudentMetrics(student, form){
     const gradeNums = [];
     const allNumericScores = [];
     for (const subject of sortedSubjects) {
-        // --- SURGICAL FIX: Skip hidden subjects from calculations ---
-        if (currentConfig && currentConfig.hiddenSubjects && currentConfig.hiddenSubjects[form] && currentConfig.hiddenSubjects[form][subject]) {
-            continue;
-        }
 
         const rawScore = student[subject];
 
@@ -6726,8 +6755,6 @@ async function displayScoreSheet() {
 
     let html = '<table id="scoresTable"><thead><tr><th style="width:5%;">POS</th><th style="width:10%;">Exam No</th><th style="width:15%;">Name</th><th style="width:5%;">SEX</th><th style="width:5%;">SNE<br><span style="font-weight:normal;font-size:0.8em;">(SN)</span></th>';
     ALL_SUBJECTS.forEach(sub => { 
-        // --- SURGICAL FIX: Skip hidden subjects ---
-        if (currentConfig && currentConfig.hiddenSubjects && currentConfig.hiddenSubjects[form] && currentConfig.hiddenSubjects[form][sub]) return;
         html += `<th>${getSubjectShortName(sub)}</th>`; 
     });
     if (isLowerForm) {
@@ -6757,8 +6784,6 @@ async function displayScoreSheet() {
         let rowHtml = `<tr><td>${pos}</td><td>${student["Exam Number"]}</td><td style="text-align:left;">${student["STUDENT'S NAME"]}</td><td>${student["Sex"] || '-'}</td><td>${student["SN"] || ''}</td>`;
 
         ALL_SUBJECTS.forEach(sub => {
-            // --- SURGICAL FIX: Skip hidden subjects ---
-            if (currentConfig && currentConfig.hiddenSubjects && currentConfig.hiddenSubjects[form] && currentConfig.hiddenSubjects[form][sub]) return;
 
             const rawScore = student[sub] || '-';
             if (!isNaN(parseInt(rawScore)) && rawScore !== 'N' && rawScore !== 'X' && rawScore !== '-') {
@@ -6863,7 +6888,6 @@ function _buildGradeRowHtml(form, { student, metrics }) {
     let rowHtml = `<tr><td>${position}</td><td>${student["Exam Number"]}</td><td style="text-align:left;">${student["STUDENT'S NAME"]}</td><td>${student["Sex"] || '-'}</td><td>${student["SN"] || ''}</td>`;
 
     ALL_SUBJECTS.forEach(sub => {
-        if (currentConfig && currentConfig.hiddenSubjects && currentConfig.hiddenSubjects[form] && currentConfig.hiddenSubjects[form][sub]) return;
 
         const rawScore = student[sub];
         let grade = '-';
@@ -6898,7 +6922,6 @@ function renderGradeSheetTable(form, isUpperForm, studentsWithMetrics) {
 
     let html = `<table id="gradesTable"><thead><tr><th style="width:5%;">POS</th><th style="width:5%;">Reg</th><th style="width:15%;">Name</th><th style="width:5%;">SEX</th><th style="width:5%;">SNE<br><span style="font-weight:normal;font-size:0.8em;">(SN)</span></th>`;
     ALL_SUBJECTS.forEach(sub => { 
-        if (currentConfig && currentConfig.hiddenSubjects && currentConfig.hiddenSubjects[form] && currentConfig.hiddenSubjects[form][sub]) return;
         html += `<th>${getSubjectShortName(sub)}</th>`; 
     });
     html += `<th>${finalColHeader}</th><th>Remark</th></tr></thead><tbody>`;
@@ -6992,8 +7015,6 @@ async function displayAnalysisSheet(form) {
         let subjectCount = 0;
 
         ALL_SUBJECTS.forEach(sub => {
-            // --- SURGICAL FIX: Skip hidden subjects ---
-            if (currentConfig && currentConfig.hiddenSubjects && currentConfig.hiddenSubjects[form] && currentConfig.hiddenSubjects[form][sub]) return;
 
             const rawScore = student[sub];
             const numericScore = parseInt(rawScore);
@@ -7057,8 +7078,6 @@ async function displayAnalysisSheet(form) {
     const sortedSubjects = [...ALL_SUBJECTS].sort();
 
     sortedSubjects.forEach(sub => {
-        // --- SURGICAL FIX: Skip hidden subjects ---
-        if (currentConfig && currentConfig.hiddenSubjects && currentConfig.hiddenSubjects[form] && currentConfig.hiddenSubjects[form][sub]) return;
 
         const metrics = subjectMetrics[sub];
         if (metrics.entries > 0) {
@@ -9895,7 +9914,6 @@ async function saveGradeRanges(form) {
             gradeKeyUpper: currentConfig.gradeKeyUpper,
             gradeKeys: gradeKeysSnapshot,
             teachers: currentConfig.teachers || {},
-            hiddenSubjects: currentConfig.hiddenSubjects || {},
             locks: currentConfig.locks || {},
             dayPasswordEnabled: currentConfig.dayPasswordEnabled !== undefined ? currentConfig.dayPasswordEnabled : (currentConfig.passwordEnabled !== false),
             odlPasswordEnabled: currentConfig.odlPasswordEnabled !== undefined ? currentConfig.odlPasswordEnabled : (currentConfig.passwordEnabled !== false),
@@ -9940,7 +9958,6 @@ async function instantSaveGradeConfigToGitHub() {
             gradeKeyUpper: currentConfig.gradeKeyUpper,
             gradeKeys: currentConfig.gradeKeys,
             teachers: currentConfig.teachers || {},
-            hiddenSubjects: currentConfig.hiddenSubjects || {},
             locks: currentConfig.locks || {},
             dayPasswordEnabled: currentConfig.dayPasswordEnabled !== undefined ? currentConfig.dayPasswordEnabled : (currentConfig.passwordEnabled !== false),
             odlPasswordEnabled: currentConfig.odlPasswordEnabled !== undefined ? currentConfig.odlPasswordEnabled : (currentConfig.passwordEnabled !== false),
@@ -10032,10 +10049,7 @@ function updateVisibilityUI() {
 
     if (!form || !subject || !currentConfig) return;
 
-    if (!currentConfig.hiddenSubjects) currentConfig.hiddenSubjects = {};
-    if (!currentConfig.hiddenSubjects[form]) currentConfig.hiddenSubjects[form] = {};
 
-    checkbox.checked = currentConfig.hiddenSubjects[form][subject] === true;
 }
 
 function toggleSubjectVisibility() {
@@ -10045,10 +10059,7 @@ function toggleSubjectVisibility() {
 
     if (!form || !subject || !currentConfig) return;
 
-    if (!currentConfig.hiddenSubjects) currentConfig.hiddenSubjects = {};
-    if (!currentConfig.hiddenSubjects[form]) currentConfig.hiddenSubjects[form] = {};
 
-    currentConfig.hiddenSubjects[form][subject] = checkbox.checked;
     
     // Alert user changes take effect after saving config
     console.log(`Visibility Toggled: ${form} - ${subject} is now ${checkbox.checked ? 'HIDDEN' : 'VISIBLE'}`);
