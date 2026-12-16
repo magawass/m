@@ -459,10 +459,8 @@ function populateDataSubjectSelect() {
     if (!sel) return;
     sel.innerHTML = '<option value="">-- Select Subject --</option>';
     ALL_SUBJECTS.forEach(s => {
-        // --- SURGICAL FIX: Check Visibility (subject hidden from portal) ---
-        if (currentConfig && currentConfig.hiddenSubjects && currentConfig.hiddenSubjects[form] && currentConfig.hiddenSubjects[form][s]) {
-            return; // Skip hidden subjects
-        }
+        // Subject Visibility Control only hides subjects on reports; data entry
+        // always offers every subject.
         // --- SURGICAL FIX: Check Hide/Unhide Score Entry ---
         if (currentConfig && currentConfig.locks && currentConfig.locks[form] && currentConfig.locks[form][s]) {
             return; // Skip subjects with hidden score entry
@@ -2186,6 +2184,25 @@ html.sheetFingerScroll body::-webkit-scrollbar {
     height: 0;
 }
 
+/* Uploads page only: touch anywhere and push up/down to move the page.
+   The scrollbar is not shown; card dimensions are unchanged. */
+html.uploadsFingerScroll,
+html.uploadsFingerScroll body {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+}
+html.uploadsFingerScroll::-webkit-scrollbar,
+html.uploadsFingerScroll body::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+}
+/* Vertical panning on the uploads card is handed to the finger-drag script
+   so a drag anywhere moves the page instead of showing a scrollbar. */
+html.uploadsFingerScroll #uploadsPage {
+    touch-action: pan-x;
+}
+
 /* Scoped output-only fixes: screen card dimensions remain unchanged. */
 #progressReport._pdfCapture .progressReportActions,
 #progressReport._pdfCapture .progressReportScreenNote {
@@ -2266,13 +2283,15 @@ html.sheetFingerScroll body::-webkit-scrollbar {
       <option value="form3">Form 3</option>
       <option value="form4">Form 4</option>
     </select>
-    <label for="resultsSchoolSelect">Select School / Sankhani Sukulu</label>
-    <select id="resultsSchoolSelect" style="font-size:16px;" onchange="onResultsClassOrSchoolChange()">
+    <!-- Front page: the school selector is no longer shown. The student's section
+         (DAY or ODL) is detected automatically from the exam number entered. -->
+    <label for="resultsSchoolSelect" style="display:none;">Select School / Sankhani Sukulu</label>
+    <select id="resultsSchoolSelect" style="display:none; font-size:16px;" onchange="onResultsClassOrSchoolChange()">
       <option value="">-- Select School --</option>
       <option value="DAY">DAY</option>
       <option value="ODL">ODL</option>
     </select>
-    <!-- Student list container: appears automatically when class + school selected -->
+    <!-- Student list container: appears automatically once a class is selected -->
     <div id="resultsStudentListContainer" style="display:none; margin-top:15px; text-align:left; width:100%; max-width:400px; margin-left:auto; margin-right:auto;">
       <input type="text" id="resultsStudentSearch" placeholder="Search name or number..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="font-size:16px; width:100%; max-width:400px; padding:10px; border:1px solid #cc6600; border-radius:8px; background-color:#98FB9; color:#333; text-align:left; display:block; margin-bottom:8px;" oninput="filterResultsStudentList()">
       <div id="resultsStudentList" style="max-height:260px; overflow-y:auto; border:1px solid #ddd; border-radius:8px; padding:4px;"></div>
@@ -2632,27 +2651,6 @@ src="https://raw.githubusercontent.com/magawass/m/main/logo.png" class="logo" al
     </div>
 
     <hr style="margin: 20px 0; border: 1px solid #eee;">
-    <!-- --- SURGICAL FIX: SUBJECT VISIBILITY --- -->
-    <h3>Subject Visibility Control</h3>
-    <p style="font-size: 0.9em; color: #7f8c8d;">Select a class and subject to hide/unhide from reports and data entry.</p>
-    
-    <label for="visibilityClassSelect">Select Class:</label>
-    <select id="visibilityClassSelect" onchange="updateVisibilityUI()">
-        <option value="form1">Form 1</option>
-        <option value="form2">Form 2</option>
-        <option value="form3">Form 3</option>
-        <option value="form4">Form 4</option>
-    </select>
-
-    <label for="visibilitySubjectSelect">Select Subject:</label>
-    <select id="visibilitySubjectSelect" onchange="updateVisibilityUI()"></select>
-
-    <div style="margin-top: 15px; display: flex; align-items: center; justify-content: center; gap: 10px;">
-        <input type="checkbox" id="hideSubjectCheckbox" onchange="toggleSubjectVisibility()" style="width: 20px; height: 20px; margin: 0;">
-        <label for="hideSubjectCheckbox" style="margin: 0; font-weight: bold;">Hide this subject from Portal & Entries</label>
-    </div>
-
-    <hr style="margin: 20px 0; border: 1px solid #eee;">
     <h3>Assign Subject Teachers (Per Class)</h3>
     <label for="classTeacherDropdown">Select Class to Configure Teachers:</label>
     <select id="classTeacherDropdown" onchange="populateTeacherInputs()">
@@ -2678,6 +2676,14 @@ src="https://raw.githubusercontent.com/magawass/m/main/logo.png" class="logo" al
     <input type="file" id="csvUpload" accept=".csv">
     <button onclick="uploadCSV()">Upload CSV</button>
 
+    <hr style="margin: 20px 0; border: 1px solid #ccc;">
+    <label for="deleteDropdown">Select File to Delete:</label>
+    <select id="deleteDropdown">
+        <option value="">-- Select CSV File --</option>
+    </select>
+    <button onclick="deleteCSV()">Delete Selected CSV</button>
+    <button onclick="refreshFileList()">↻ Refresh List</button>
+
     <div id="setupPasteStudentSection" style="display:block;">
     <hr style="margin: 20px 0; border: 1px solid #ccc;">
     <h3>Paste Student List</h3>
@@ -2701,6 +2707,46 @@ src="https://raw.githubusercontent.com/magawass/m/main/logo.png" class="logo" al
     <!-- Paste Grades Per Subject (hidden by default) -->
     <button onclick="togglePasteGrades()" class="small-btn" style="background:#8e44ad;color:#fff;max-width:200px;margin-top:10px;margin-bottom:0;font-size:0.9em;padding:10px;">Paste Grades</button>
     </div>
+
+<hr style="margin: 20px 0; border: 1px solid #ccc;">
+<h3>Delete Student from List</h3>
+<p style="font-size:0.9em; color:#7f8c8d; margin-bottom:10px;">Remove a student from a class list. Choose to delete without replacement or replace with a new student.</p>
+
+<label for="deleteStudentClassSelect">Select Class:</label>
+<select id="deleteStudentClassSelect" onchange="populateDeleteStudentDropdown()">
+    <option value="">-- Select Class --</option>
+    <option value="form1">Form 1</option>
+    <option value="form2">Form 2</option>
+    <option value="form3">Form 3</option>
+    <option value="form4">Form 4</option>
+</select>
+
+<label for="deleteStudentSelect">Select Student:</label>
+<select id="deleteStudentSelect" style="text-align:left;">
+    <option value="">-- Select Student --</option>
+</select>
+
+<label for="deleteModeSelect">Delete Mode:</label>
+<select id="deleteModeSelect" onchange="toggleReplacementFields()">
+    <option value="without">Without Replacement (Remove Student)</option>
+    <option value="with">With Replacement (Replace Student)</option>
+</select>
+
+<div id="replacementFields" style="display:none;">
+    <label for="replacementName">Replacement Student Name:</label>
+    <input type="text" id="replacementName" placeholder="Full Name of New Student">
+    <label for="replacementExamNo">Replacement Exam Number:</label>
+    <input type="text" id="replacementExamNo" placeholder="e.g. J048 or M048">
+    <label for="replacementSex">Replacement Sex (M/F):</label>
+    <input type="text" id="replacementSex" placeholder="M or F">
+    <label for="replacementDOB">Replacement Date of Birth:</label>
+    <input type="text" id="replacementDOB" placeholder="e.g. 2005-12-01">
+</div>
+
+<div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+    <button onclick="deleteStudentFromList()" class="small-btn" style="background:#e74c3c; max-width:200px; margin-top:10px;">Delete Student</button>
+</div>
+<p id="deleteStudentStatus" style="font-size:11px; color:#e74c3c;"></p>
 
     <hr style="margin: 20px 0; border: 1px solid #ccc;">
     <h3>Manual Student Entry</h3>
@@ -2752,14 +2798,6 @@ src="https://raw.githubusercontent.com/magawass/m/main/logo.png" class="logo" al
     </select>
     <button onclick="clearScoresForClass()" style="background: #e74c3c;">Clear Scores</button>
 
-    <hr style="margin: 20px 0; border: 1px solid #ccc;">
-    <label for="deleteDropdown">Select File to Delete:</label>
-    <select id="deleteDropdown">
-        <option value="">-- Select CSV File --</option>
-    </select>
-    <button onclick="deleteCSV()">Delete Selected CSV</button>
-    <button onclick="refreshFileList()">↻ Refresh List</button>
-
 <hr style="margin: 20px 0; border: 1px solid #ccc;">
 <h3>Hide / Unhide Subject Score Entry</h3>
 <p style="font-size:0.9em; color:#7f8c8d; margin-bottom:10px;">Select a class, then click the button below to choose which subjects to hide from data entry. Checked subjects will be invisible until unchecked.</p>
@@ -2774,6 +2812,27 @@ src="https://raw.githubusercontent.com/magawass/m/main/logo.png" class="logo" al
 
 <button onclick="openHideSubjectPopup()" style="background: #e67e22;">Hide / Unhide Subjects</button>
 <button onclick="handleSaveConfig()" style="background: #28a745; margin-top: 10px;">Save</button>
+
+    <hr style="margin: 20px 0; border: 1px solid #eee;">
+    <!-- --- SURGICAL FIX: SUBJECT VISIBILITY --- -->
+    <h3>Subject Visibility Control</h3>
+    <p style="font-size: 0.9em; color: #7f8c8d;">Select a class and subject to hide/unhide on reports.</p>
+    
+    <label for="visibilityClassSelect">Select Class:</label>
+    <select id="visibilityClassSelect" onchange="updateVisibilityUI()">
+        <option value="form1">Form 1</option>
+        <option value="form2">Form 2</option>
+        <option value="form3">Form 3</option>
+        <option value="form4">Form 4</option>
+    </select>
+
+    <label for="visibilitySubjectSelect">Select Subject:</label>
+    <select id="visibilitySubjectSelect" onchange="updateVisibilityUI()"></select>
+
+    <div style="margin-top: 15px; display: flex; align-items: center; justify-content: center; gap: 10px;">
+        <input type="checkbox" id="hideSubjectCheckbox" onchange="toggleSubjectVisibility()" style="width: 20px; height: 20px; margin: 0;">
+        <label for="hideSubjectCheckbox" style="margin: 0; font-weight: bold;">Hide this subject from Reports</label>
+    </div>
 
 <hr style="margin: 20px 0; border: 1px solid #ccc;">
 <h3>Grade Range Editor</h3>
@@ -2841,46 +2900,6 @@ src="https://raw.githubusercontent.com/magawass/m/main/logo.png" class="logo" al
 </div>
 <p id="sexVisibilityStatus" style="font-size:11px; color:#e74c3c;"></p>
 <button onclick="handleSaveSexConfig()" style="background:#28a745;">Save Sex Visibility</button>
-
-<hr style="margin: 20px 0; border: 1px solid #ccc;">
-<h3>Delete Student from List</h3>
-<p style="font-size:0.9em; color:#7f8c8d; margin-bottom:10px;">Remove a student from a class list. Choose to delete without replacement or replace with a new student.</p>
-
-<label for="deleteStudentClassSelect">Select Class:</label>
-<select id="deleteStudentClassSelect" onchange="populateDeleteStudentDropdown()">
-    <option value="">-- Select Class --</option>
-    <option value="form1">Form 1</option>
-    <option value="form2">Form 2</option>
-    <option value="form3">Form 3</option>
-    <option value="form4">Form 4</option>
-</select>
-
-<label for="deleteStudentSelect">Select Student:</label>
-<select id="deleteStudentSelect" style="text-align:left;">
-    <option value="">-- Select Student --</option>
-</select>
-
-<label for="deleteModeSelect">Delete Mode:</label>
-<select id="deleteModeSelect" onchange="toggleReplacementFields()">
-    <option value="without">Without Replacement (Remove Student)</option>
-    <option value="with">With Replacement (Replace Student)</option>
-</select>
-
-<div id="replacementFields" style="display:none;">
-    <label for="replacementName">Replacement Student Name:</label>
-    <input type="text" id="replacementName" placeholder="Full Name of New Student">
-    <label for="replacementExamNo">Replacement Exam Number:</label>
-    <input type="text" id="replacementExamNo" placeholder="e.g. J048 or M048">
-    <label for="replacementSex">Replacement Sex (M/F):</label>
-    <input type="text" id="replacementSex" placeholder="M or F">
-    <label for="replacementDOB">Replacement Date of Birth:</label>
-    <input type="text" id="replacementDOB" placeholder="e.g. 2005-12-01">
-</div>
-
-<div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
-    <button onclick="deleteStudentFromList()" class="small-btn" style="background:#e74c3c; max-width:200px; margin-top:10px;">Delete Student</button>
-</div>
-<p id="deleteStudentStatus" style="font-size:11px; color:#e74c3c;"></p>
 
 <hr style="margin: 20px 0; border: 1px solid #ccc;">
 <h3>ARCHIVE SECTION</h3>
@@ -6028,59 +6047,100 @@ function openDataEntryAuth() {
 let _resultsStudentData = []; // cached student data for the selected class+school
 let _resultsSelectedSchool = null; // the school the user selected in the results dropdown
 let _resultsCurrentIdx = 0; // current position when displaying one student at a time
+let _portalLoadSeq = 0; // guards against overlapping class loads
+
+// Front page lookup: read the class list of one section.
+// Only that section's own current list is used; if the class has no list there,
+// nothing is shown for it (no names are taken from any other list).
+async function _portalLoadSectionStudents(form, section) {
+    let rows = [];
+    _switchToSection(section);
+    const repo = GITHUB_REPO;
+
+    try {
+        rows = (await fetchClassData(form)) || [];
+    } catch (e) {
+        rows = [];
+    }
+
+    if (rows.length === 0 && repo) {
+        try {
+            const resp = await fetch('https://raw.githubusercontent.com/' + GITHUB_USER + '/' + repo + '/main/' + form + '.csv?t=' + Date.now());
+            if (resp.ok) {
+                rows = normalizeCSVData(await resp.text()).filter(function (s) { return s && s["Exam Number"]; });
+            }
+        } catch (e) {
+            rows = [];
+        }
+    }
+
+    return rows;
+}
 
 async function onResultsClassOrSchoolChange() {
     const form = document.getElementById('selectedForm').value;
-    const school = document.getElementById('resultsSchoolSelect').value;
     const container = document.getElementById('resultsStudentListContainer');
     const listEl = document.getElementById('resultsStudentList');
     const loadingEl = document.getElementById('resultsStudentListLoading');
     const searchEl = document.getElementById('resultsStudentSearch');
 
-    if (!form || !school) {
+    if (!form) {
         container.style.display = 'none';
         _resultsStudentData = [];
         _resultsSelectedSchool = null;
         return;
     }
 
-    _resultsSelectedSchool = school;
+    _resultsSelectedSchool = null;
     _resultsCurrentIdx = 0;
     container.style.display = 'block';
     listEl.innerHTML = '';
     loadingEl.style.display = 'block';
     searchEl.value = '';
 
+    // No school is chosen on the front page any more: load this class from BOTH
+    // sections (DAY and ODL), tag every student with its section, then show them
+    // together so any exam number entered finds its student's name.
+    const previousSection = _activeSection;
+    const runId = ++_portalLoadSeq;
+    const merged = [];
     try {
-        // Switch to the selected school's repo, then fetch student CSV
-        // exactly like the batch print progress report does it:
-        //   _switchToSection → fetchClassData(form)
-        // No initializeConfig needed here — it is only for password validation
-        // and will be called lazily by viewResultForRow when a student clicks View.
-        _switchToSection(school);
-        const classData = await fetchClassData(form);
-
-        if (!classData || classData.length === 0) {
-            listEl.innerHTML = '<p style="padding:10px;text-align:center;color:#e74c3c;font-size:0.85em;">No students found for this class.</p>';
-            loadingEl.style.display = 'none';
-            _resultsStudentData = [];
-            return;
+        for (const section of ['DAY', 'ODL']) {
+            let rows = [];
+            try {
+                rows = await _portalLoadSectionStudents(form, section);
+            } catch (sectionError) {
+                console.warn('Could not load ' + section + ' students for ' + form, sectionError);
+            }
+            // A newer selection took over while this load was running: abandon it.
+            if (runId !== _portalLoadSeq) return;
+            (rows || []).forEach(function (s) {
+                const row = Object.assign({}, s);
+                row.__section = section;
+                merged.push(row);
+            });
         }
+    } finally {
+        // Leave the rest of the system on the section it was using before.
+        if (runId === _portalLoadSeq) _switchToSection(previousSection);
+    }
 
-        // Keep the portal in exam-number order, not alphabetical name order.
-        _resultsStudentData = classData.slice().sort((a, b) => {
-            const examA = String(a["Exam Number"] || '').trim();
-            const examB = String(b["Exam Number"] || '').trim();
-            return examA.localeCompare(examB, undefined, { numeric: true, sensitivity: 'base' });
-        });
-
-        loadingEl.style.display = 'none';
-        renderResultsStudentList();
-    } catch (error) {
-        listEl.innerHTML = '<p style="padding:10px;text-align:center;color:#e74c3c;font-size:0.85em;">Failed to load students.</p>';
+    if (merged.length === 0) {
+        listEl.innerHTML = '<p style="padding:10px;text-align:center;color:#e74c3c;font-size:0.85em;">No students found for this class.</p>';
         loadingEl.style.display = 'none';
         _resultsStudentData = [];
+        return;
     }
+
+    // Keep the portal in exam-number order, not alphabetical name order.
+    _resultsStudentData = merged.sort((a, b) => {
+        const examA = String(a["Exam Number"] || '').trim();
+        const examB = String(b["Exam Number"] || '').trim();
+        return examA.localeCompare(examB, undefined, { numeric: true, sensitivity: 'base' });
+    });
+
+    loadingEl.style.display = 'none';
+    renderResultsStudentList();
 }
 
 function _getFilteredResultsStudents() {
@@ -6090,18 +6150,50 @@ function _getFilteredResultsStudents() {
         // An exact exam number identifies its student before partial/name matches.
         const exactExamMatch = _resultsStudentData.filter(s =>
             String(s["Exam Number"] || '').trim().toLowerCase() === searchTerm);
-        if (exactExamMatch.length) return exactExamMatch;
+        if (exactExamMatch.length) {
+            // Same number can exist in both DAY and ODL: show the section that the
+            // exam number itself points to first (J0 = DAY, J8 = ODL).
+            const preferredSection = _detectSection(searchTerm);
+            if (preferredSection && exactExamMatch.length > 1) {
+                return exactExamMatch.slice().sort(function (a, b) {
+                    return (a.__section === preferredSection ? 0 : 1) - (b.__section === preferredSection ? 0 : 1);
+                });
+            }
+            return exactExamMatch;
+        }
         filtered = _resultsStudentData.filter(s => {
             const name = (s["STUDENT'S NAME"] || '').trim().toLowerCase();
             const examNo = (s["Exam Number"] || '').trim().toLowerCase();
             return name.includes(searchTerm) || examNo.includes(searchTerm);
         });
+        if (filtered.length === 0) {
+            // Last resort, ODL numbers only: the same ODL number can be stored
+            // with a different letter prefix (J8... / M8...), so compare digits.
+            // An exact digit match keeps this from picking the wrong student.
+            const typedDigits = searchTerm.replace(/\D/g, '');
+            const looksOdl = /^[jm]?8/.test(searchTerm.trim());
+            if (looksOdl && typedDigits) {
+                filtered = _resultsStudentData.filter(s =>
+                    String(s["Exam Number"] || '').replace(/\D/g, '') === typedDigits);
+            }
+        }
     }
     return filtered;
 }
 
 function renderResultsStudentList() {
     const listEl = document.getElementById('resultsStudentList');
+    const searchBox = document.getElementById('resultsStudentSearch');
+    const typed = (searchBox && searchBox.value ? searchBox.value : '').trim();
+
+    // Selecting a class must not reveal any name: a student row is only built
+    // once something has actually been searched for.
+    if (!typed) {
+        _resultsCurrentIdx = 0;
+        listEl.innerHTML = '<p style="padding:10px;text-align:center;color:#7f8c8d;font-size:0.85em;">Type a name or exam number to search.</p>';
+        return;
+    }
+
     const filtered = _getFilteredResultsStudents();
 
     if (filtered.length === 0) {
@@ -6168,12 +6260,11 @@ async function viewResultForRow(studentIndex) {
     document.getElementById('studentNumberInput').value = examNo;
     document.getElementById('passwordInput').value = password;
 
-    // loadResults will auto-detect section from exam number, but since user already
-    // selected a school, we ensure the section is set correctly before calling
-    if (_resultsSelectedSchool) {
-        _switchToSection(_resultsSelectedSchool);
-        await initializeConfig(null);
-    }
+    // No school is selected on the front page: open the report from the section
+    // this student was loaded from (fallback: exam-number prefix, then current).
+    const studentSection = student.__section || _detectSection(examNo) || _activeSection;
+    _switchToSection(studentSection);
+    await initializeConfig(null);
 
     await loadResults(true);
 
@@ -6436,7 +6527,7 @@ function handleProgressBack() {
     if (lastCallingPage === 'initialPage') {
         goToPage('initialPage');
         // Refresh student list if class and school are already selected
-        if (document.getElementById('selectedForm').value && document.getElementById('resultsSchoolSelect').value) {
+        if (document.getElementById('selectedForm').value) {
             onResultsClassOrSchoolChange();
         }
     } else if (lastCallingPage === 'sheetsPage') {
@@ -6655,7 +6746,7 @@ async function loadBriefResults() {
 function handleBriefBack() {
     goToPage('initialPage');
     // Refresh student list if class and school are already selected
-    if (document.getElementById('selectedForm').value && document.getElementById('resultsSchoolSelect').value) {
+    if (document.getElementById('selectedForm').value) {
         onResultsClassOrSchoolChange();
     }
 }
@@ -11235,6 +11326,143 @@ document.getElementById('archivedReportsViewBtn').addEventListener('click', sear
     }, moveOptions);
     document.addEventListener('touchend', stopSwipe, false);
     document.addEventListener('touchcancel', stopSwipe, false);
+})();
+
+// Uploads page only: no scrollbar, drag anywhere (finger or mouse) to move the page up/down.
+(function () {
+    var root = document.documentElement;
+    function uploadsActive() {
+        var page = document.getElementById('uploadsPage');
+        if (!page) return false;
+        if (page.style.display === 'block') return true;
+        try { return window.getComputedStyle(page).display === 'block'; } catch (e) { return false; }
+    }
+    function syncUploadsScroll() {
+        if (uploadsActive()) root.classList.add('uploadsFingerScroll');
+        else root.classList.remove('uploadsFingerScroll');
+    }
+    var previousGoToPage = window.goToPage;
+    if (previousGoToPage) {
+        window.goToPage = function (pageId) {
+            var result = previousGoToPage.apply(this, arguments);
+            syncUploadsScroll();
+            return result;
+        };
+    }
+    syncUploadsScroll();
+
+    var moveOptions = false;
+    try {
+        var probe = function () {};
+        var options = Object.defineProperty({}, 'passive', {
+            get: function () { moveOptions = {passive: false}; return false; }
+        });
+        window.addEventListener('uploadsScrollProbe', probe, options);
+        window.removeEventListener('uploadsScrollProbe', probe, options);
+    } catch (ignore) {}
+
+    var page = null, tracking = false, startX = 0, startY = 0, lastY = 0;
+    var direction = '', scrollers = [];
+    function stopSwipe() { tracking = false; direction = ''; page = null; scrollers = []; }
+
+    function collectScrollers(node) {
+        scrollers = [];
+        page = document.getElementById('uploadsPage');
+        if (!page || !node) return;
+        if (node.nodeType !== 1) node = node.parentElement;
+        if (!node || !page.contains(node)) return;
+        while (node && node !== document.body) {
+            var overflow = window.getComputedStyle(node).overflowY;
+            if ((overflow === 'auto' || overflow === 'scroll') && node.scrollHeight > node.clientHeight + 1) {
+                scrollers.push(node);
+            }
+            if (node === page) break;
+            node = node.parentElement;
+        }
+    }
+
+    function scrollByDelta(delta) {
+        var remaining = delta;
+        for (var i = 0; i < scrollers.length && remaining !== 0; i++) {
+            var before = scrollers[i].scrollTop;
+            scrollers[i].scrollTop += remaining;
+            remaining -= scrollers[i].scrollTop - before;
+        }
+        if (remaining !== 0) window.scrollBy(0, remaining);
+    }
+
+    document.addEventListener('touchstart', function (event) {
+        stopSwipe();
+        if (!uploadsActive() || !event.touches || event.touches.length !== 1) return;
+        var touch = event.touches[0];
+        startX = touch.clientX;
+        startY = lastY = touch.clientY;
+        tracking = true;
+        collectScrollers(event.target);
+    }, false);
+
+    document.addEventListener('touchmove', function (event) {
+        if (!tracking || !uploadsActive() || !event.touches || event.touches.length !== 1) {
+            stopSwipe(); return;
+        }
+        var touch = event.touches[0];
+        var dx = touch.clientX - startX, dy = touch.clientY - startY;
+        if (!direction) {
+            if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+            direction = Math.abs(dy) > Math.abs(dx) ? 'vertical' : 'horizontal';
+        }
+        if (direction !== 'vertical') return;
+        if (event.cancelable === false) { stopSwipe(); return; }
+        event.preventDefault();
+        scrollByDelta(lastY - touch.clientY);
+        lastY = touch.clientY;
+    }, moveOptions);
+
+    document.addEventListener('touchend', stopSwipe, false);
+    document.addEventListener('touchcancel', stopSwipe, false);
+
+    // Desktop / pointer fallback: drag with the mouse to move the page up/down.
+    var mouseDown = false, mouseStartY = 0, mouseLastY = 0, mouseMoved = false;
+    function interactiveTarget(node) {
+        while (node && node !== document.body) {
+            var tag = node.tagName || '';
+            if (/^(INPUT|TEXTAREA|SELECT|OPTION|BUTTON|A|LABEL|IMG)$/.test(tag)) return true;
+            if (node.isContentEditable) return true;
+            node = node.parentElement;
+        }
+        return false;
+    }
+    document.addEventListener('selectstart', function (event) {
+        if (mouseDown && uploadsActive()) event.preventDefault();
+    }, false);
+    document.addEventListener('mousedown', function (event) {
+        if (event.button !== 0 || !uploadsActive() || interactiveTarget(event.target)) return;
+        mouseDown = true;
+        mouseMoved = false;
+        mouseStartY = mouseLastY = event.clientY;
+        collectScrollers(event.target);
+    }, false);
+    document.addEventListener('mousemove', function (event) {
+        if (!mouseDown || !uploadsActive()) return;
+        if (!mouseMoved) {
+            if (Math.abs(event.clientY - mouseStartY) < 8) return;
+            mouseMoved = true;
+            document.body.style.userSelect = 'none';
+            document.body.style.webkitUserSelect = 'none';
+        }
+        event.preventDefault();
+        scrollByDelta(mouseLastY - event.clientY);
+        mouseLastY = event.clientY;
+    }, false);
+    function endMouseDrag() {
+        if (!mouseDown) return;
+        mouseDown = false;
+        document.body.style.userSelect = '';
+        document.body.style.webkitUserSelect = '';
+    }
+    document.addEventListener('mouseup', endMouseDrag, false);
+    document.addEventListener('mouseleave', endMouseDrag, false);
+    window.addEventListener('blur', endMouseDrag, false);
 })();
 </script>
 
