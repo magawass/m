@@ -2185,6 +2185,65 @@ html.sheetFingerScroll body::-webkit-scrollbar {
     width: 0;
     height: 0;
 }
+
+/* Scoped output-only fixes: screen card dimensions remain unchanged. */
+#progressReport._pdfCapture .progressReportActions,
+#progressReport._pdfCapture .progressReportScreenNote {
+    display: none !important;
+    visibility: hidden !important;
+}
+#progressReport._pdfCapture #reportGradeKeySection {
+    position: static !important;
+}
+#progressReport._pdfCapture .reportStamp,
+.progressReportClone .reportStamp {
+    bottom: 60px !important;
+    right: 60px !important;
+    width: min(340px, calc(100% - 120px)) !important;
+    height: 200px !important;
+    opacity: 0.4 !important;
+    background: transparent !important;
+    mix-blend-mode: multiply;
+    overflow: visible !important;
+}
+#progressReport._pdfCapture .reportStamp img,
+.progressReportClone .reportStamp img {
+    height: 200px !important;
+    object-fit: contain !important;
+    background: transparent !important;
+}
+.progressReportClone #reportGradeKeySection {
+    position: static !important;
+}
+@media print {
+    #progressReport .progressReportActions,
+    #progressReport .progressReportScreenNote,
+    #progressReport button,
+    .progressReportClone .progressReportActions,
+    .progressReportClone .progressReportScreenNote,
+    .progressReportClone button {
+        display: none !important;
+        visibility: hidden !important;
+    }
+    #progressReport #reportGradeKeySection {
+        position: static !important;
+    }
+    #progressReport .reportStamp {
+        bottom: 60px !important;
+        right: 60px !important;
+        width: min(340px, calc(100% - 120px)) !important;
+        height: 200px !important;
+        opacity: 0.4 !important;
+        background: transparent !important;
+        mix-blend-mode: multiply;
+        overflow: visible !important;
+    }
+    #progressReport .reportStamp img {
+        height: 200px !important;
+        object-fit: contain !important;
+        background: transparent !important;
+    }
+}
 </style>
 </head>
 <body>
@@ -2362,11 +2421,11 @@ src="https://raw.githubusercontent.com/magawass/m/main/logo.png" class="logo" al
         </div>
     </div>
 
-    <div style="text-align: right; margin-top: 20px;">
+    <div class="progressReportActions" style="text-align: right; margin-top: 20px;">
         <button class="view-btn small-btn" onclick="window.print()" style="background: #17a2b8; color: white;">Print</button>
         <button class="view-btn small-btn" onclick="openFullPdf()" style="background: #17a2b8; color: white;">Save (PDF)</button>
     </div>
-    <p style="text-align: center; font-size: 8pt; margin-top: 10px; color: black;">Progress of results covers one A4 page only.</p>
+    <p class="progressReportScreenNote" style="text-align: center; font-size: 8pt; margin-top: 10px; color: black;">Progress of results covers one A4 page only.</p>
 </div>
 
 <div id="adminLoginPage" class="page">
@@ -6008,11 +6067,11 @@ async function onResultsClassOrSchoolChange() {
             return;
         }
 
-        // Sort students alphabetically by name
+        // Keep the portal in exam-number order, not alphabetical name order.
         _resultsStudentData = classData.slice().sort((a, b) => {
-            const nameA = (a["STUDENT'S NAME"] || '').trim().toLowerCase();
-            const nameB = (b["STUDENT'S NAME"] || '').trim().toLowerCase();
-            return nameA.localeCompare(nameB);
+            const examA = String(a["Exam Number"] || '').trim();
+            const examB = String(b["Exam Number"] || '').trim();
+            return examA.localeCompare(examB, undefined, { numeric: true, sensitivity: 'base' });
         });
 
         loadingEl.style.display = 'none';
@@ -6028,6 +6087,10 @@ function _getFilteredResultsStudents() {
     const searchTerm = (document.getElementById('resultsStudentSearch').value || '').trim().toLowerCase();
     let filtered = _resultsStudentData;
     if (searchTerm) {
+        // An exact exam number identifies its student before partial/name matches.
+        const exactExamMatch = _resultsStudentData.filter(s =>
+            String(s["Exam Number"] || '').trim().toLowerCase() === searchTerm);
+        if (exactExamMatch.length) return exactExamMatch;
         filtered = _resultsStudentData.filter(s => {
             const name = (s["STUDENT'S NAME"] || '').trim().toLowerCase();
             const examNo = (s["Exam Number"] || '').trim().toLowerCase();
@@ -6056,16 +6119,15 @@ function renderResultsStudentList() {
     const examNo = (student["Exam Number"] || '').trim();
 
     let html = '';
-    // Navigation row: Prev  counter  Next
-    html += '<div style="display:flex;align-items:center;justify-content:space-between;padding:4px 0;">';
-    html += '  <button onclick="navResultsStudent(-1)" style="padding:6px 14px;font-size:0.9em;font-weight:600;white-space:nowrap;' + (_resultsCurrentIdx <= 0 ? 'opacity:0.4;pointer-events:none;' : '') + '">&#9664; Prev</button>';
-    html += '  <span style="font-size:0.85em;color:#555;">' + (_resultsCurrentIdx + 1) + ' / ' + filtered.length + '</span>';
-    html += '  <button onclick="navResultsStudent(1)" style="padding:6px 14px;font-size:0.9em;font-weight:600;white-space:nowrap;' + (_resultsCurrentIdx >= filtered.length - 1 ? 'opacity:0.4;pointer-events:none;' : '') + '">Next &#9654;</button>';
+    // Retain the existing spacing without showing student-counter numbers.
+    html += '<div aria-hidden="true" style="display:flex;align-items:center;justify-content:center;padding:4px 0;">';
+    html += '  <span style="font-size:0.85em;color:#555;">&nbsp;</span>';
     html += '</div>';
 
     // Single student row: name + pin input + View button
     html += '<div style="display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid #eee;flex-wrap:nowrap;">';
-    html += '  <span style="flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:inherit;">' + name + '</span>';
+    const safeName = name.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    html += '  <input type="text" readonly aria-label="Student name" value="' + safeName + '" style="flex:1 1 auto;min-width:0;width:0;max-width:none;margin:0;padding:8px 6px;border:1px solid transparent;outline:none;box-shadow:none;border-radius:6px;background-color:#98FB9;color:#333;text-align:left;font-size:16px;text-overflow:ellipsis;">';
     html += '  <input type="text" id="rpw_' + origIndex + '" inputmode="numeric" maxlength="4" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Pin" style="-webkit-text-security:disc;text-security:disc;font-size:16px;width:70px;min-width:60px;padding:8px 6px;border:1px solid #cc6600;border-radius:6px;background-color:#98FB9;color:#333;text-align:center;flex:0 0 auto;">';
     html += '  <button onclick="viewResultForRow(' + origIndex + ')" style="display:inline-block;width:auto;max-width:none;margin-top:0;padding:8px 16px;font-size:0.95em;font-weight:600;white-space:nowrap;flex:0 0 auto;">View</button>';
     html += '</div>';
@@ -8962,7 +9024,9 @@ async function generateAllProgressReports() {
         _showReportStamps();
 
         try {
+            element.classList.add('_pdfCapture');
             const canvas = await html2canvas(element, { scale: 2, useCORS: true });
+            element.classList.remove('_pdfCapture');
             _hideReportStamps();
             const { jsPDF } = window.jspdf;
             const pdf = new jsPDF({
@@ -8976,6 +9040,7 @@ async function generateAllProgressReports() {
             pdf.save(fileName);
         } catch (err) {
             _hideReportStamps();
+            element.classList.remove('_pdfCapture');
             console.error(`Failed generating PDF for ${studentNumber}`, err);
         }
 
@@ -9450,6 +9515,7 @@ async function executeBatchPrint() {
         _hideReportStamps();
         clone.removeAttribute('id');
         clone.className = 'progressReportClone';
+        clone.querySelectorAll('.progressReportActions, .progressReportScreenNote, button').forEach(function(el) { el.remove(); });
         clone.style.display = 'block';
         clone.style.position = 'relative';
         clone.style.left = '';
