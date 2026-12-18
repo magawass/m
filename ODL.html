@@ -2469,6 +2469,7 @@ src="https://raw.githubusercontent.com/magawass/m/main/logo.png" class="logo" al
     <div style="display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; max-width: 400px; margin: 0 auto;">
         <button onclick="setActiveSection('DAY'); goToPage('adminHomePage')" style="width: 100%;">DAY</button>
         <button onclick="setActiveSection('ODL'); goToPage('adminHomePage')" style="width: 100%;">ODL</button>
+        <button id="sectionReaccessSetupBtn" onclick="openSetupAuth()" style="background:#e74c3c; width:100%; margin-top:10px; display:none;">Re-access Set-Up</button>
     </div>
     <button onclick="backToInitialPage()" style="max-width: 400px;">Back</button>
 </div>
@@ -5059,6 +5060,15 @@ async function saveSetupToGitHub() {
     }
 }
 
+function updateReaccessSetupButtons() {
+    var hidden = !!(currentConfig && currentConfig.hideReaccessSetup);
+    var visible = !!_setupDoneOnce && !hidden;
+    var loginBtn = document.getElementById('reaccessSetupBtn');
+    var sectionBtn = document.getElementById('sectionReaccessSetupBtn');
+    if (loginBtn) loginBtn.style.display = visible ? 'block' : 'none';
+    if (sectionBtn) sectionBtn.style.display = visible ? 'block' : 'none';
+}
+
 async function openAdminLogin() {
     // Check GitHub to see if encrypted token exists — persistent across all devices
     if (!_setupDoneOnce) {
@@ -5068,11 +5078,7 @@ async function openAdminLogin() {
     var setupBtn = document.getElementById('setupWizardBtn');
     var reaccessBtn = document.getElementById('reaccessSetupBtn');
     if (setupBtn) setupBtn.style.display = _setupDoneOnce ? 'none' : 'block';
-    if (reaccessBtn) {
-        // Respect saved toggle state from config, default to visible if setup done
-        var hidden = currentConfig && currentConfig.hideReaccessSetup;
-        reaccessBtn.style.display = (_setupDoneOnce && !hidden) ? 'block' : 'none';
-    }
+    updateReaccessSetupButtons();
     goToPage('adminLoginPage');
 }
 
@@ -5129,6 +5135,7 @@ async function verifyAdmin() {
 
         // Step 6: Load config and enter admin dashboard
         await initializeConfig(token);
+        updateReaccessSetupButtons();
         goToPage('sectionSelectorPage');
 
     } catch (e) {
@@ -5475,11 +5482,8 @@ function showSetUpWindow() {
             // Inverted: unchecked = visible, checked = hidden
             cb.checked = !!(currentConfig && currentConfig.hideReaccessSetup);
             cb.onchange = function() {
-                var reaccessBtn = document.getElementById('reaccessSetupBtn');
-                if (reaccessBtn && _setupDoneOnce) {
-                    // When unchecked (cb.checked=false) → visible; when checked (cb.checked=true) → hidden
-                    reaccessBtn.style.display = cb.checked ? 'none' : 'block';
-                }
+                if (currentConfig) currentConfig.hideReaccessSetup = cb.checked;
+                updateReaccessSetupButtons();
             };
         } else if (item.special === 'voiceEntry') {
             // Inverted: unchecked = visible (START button shown), checked = hidden (START button hidden)
