@@ -1052,6 +1052,6 @@
     "passwordGen": true,
     "pasteGrades": false
   },
-  "hideReaccessSetup": false,
+  "hideReaccessSetup": true,
   "hideVoiceEntry": true
 }
