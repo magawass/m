@@ -490,7 +490,7 @@ function saveScoresAsExcel() {
     const formDisplay = form.toUpperCase().replace('FORM', 'Form ');
     const term = currentConfig ? currentConfig.term : '';
     const year = currentConfig ? (currentConfig.year || '2025') : '2025';
-    const filename = `Namitete_Secondary_${formDisplay}_${subject}_Term${term}_${year}`;
+    const filename = `Magawa_Secondary_${formDisplay}_${subject}_Term${term}_${year}`;
     
     try {
         // Build data array programmatically from currentClassData
@@ -2275,7 +2275,7 @@ html.uploadsFingerScroll #uploadsPage {
     <img src="https://raw.githubusercontent.com/magawass/m/main/logo.png"   alt="Secondary School Logo" class="logo">
   <h1 style="text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);"><p style="font-size:28px;">MAGAWA SECONDARY SCHOOL</p></h1>
     <h2>EXAM PORTAL</h2>
-    <label for="classEntryBox">Select Form / Sankhani Kalasi</label>
+    <label for="classEntryBox">Lembani kalasi/Enter Form</label>
     <!-- SURGICAL FIX: the class is chosen by typing in a text box (1-4, F1-F4 or
          Form 1-Form 4). Typing the admin password in the same box and pressing
          Enter logs into the admin page. The old dropdown is kept hidden only so
