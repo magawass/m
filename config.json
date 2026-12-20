@@ -215,7 +215,7 @@
     }
   },
   "dayPasswordEnabled": true,
-  "odlPasswordEnabled": false,
+  "odlPasswordEnabled": true,
   "sneColumnVisible": false,
   "sexColumnVisible": true,
   "setupPassword": "1972",
@@ -1052,6 +1052,5 @@
     "passwordGen": true,
     "pasteGrades": false
   },
-  "adminSetupEntryEnabled": false,
   "hideReaccessSetup": true
 }
