@@ -58,10 +58,11 @@ function getDecryptedToken() {
 // Logout erases from all sections.
 // ============================================================
 
-// Fetch the encrypted token blob from GitHub
-async function fetchEncryptedTokenFromGitHub() {
+// Fetch the encrypted token blob of one repo from GitHub
+async function fetchEncryptedTokenFromRepo(repo) {
+    const targetRepo = repo || GITHUB_REPO;
     // Try the authenticated Contents API first (works for private repos)
-    const apiUrl = `https://api.github.com/repos/${GITHUB_USER}/${GITHUB_REPO}/contents/${TOKEN_FILE}`;
+    const apiUrl = `https://api.github.com/repos/${GITHUB_USER}/${targetRepo}/contents/${TOKEN_FILE}`;
     try {
         const response = await fetch(apiUrl, {
             headers: { 'Accept': 'application/vnd.github.v3+json' }
@@ -76,7 +77,7 @@ async function fetchEncryptedTokenFromGitHub() {
     }
     // Fallback: raw URL (works for public repos)
     try {
-        const rawUrl = `https://raw.githubusercontent.com/${GITHUB_USER}/${GITHUB_REPO}/main/${TOKEN_FILE}`;
+        const rawUrl = `https://raw.githubusercontent.com/${GITHUB_USER}/${targetRepo}/main/${TOKEN_FILE}`;
         const response = await fetch(rawUrl);
         if (response.ok) {
             const encrypted = await response.text();
@@ -86,6 +87,11 @@ async function fetchEncryptedTokenFromGitHub() {
         console.warn('Raw fetch for token failed:', e);
     }
     return null;
+}
+
+// Fetch the encrypted token blob of the section that is active right now
+async function fetchEncryptedTokenFromGitHub() {
+    return fetchEncryptedTokenFromRepo(GITHUB_REPO);
 }
 
 // Push encrypted token to GitHub repo
@@ -490,7 +496,7 @@ function saveScoresAsExcel() {
     const formDisplay = form.toUpperCase().replace('FORM', 'Form ');
     const term = currentConfig ? currentConfig.term : '';
     const year = currentConfig ? (currentConfig.year || '2025') : '2025';
-    const filename = `Namitete_Secondary_${formDisplay}_${subject}_Term${term}_${year}`;
+    const filename = `Magawa_Secondary_${formDisplay}_${subject}_Term${term}_${year}`;
     
     try {
         // Build data array programmatically from currentClassData
@@ -842,6 +848,14 @@ function saveSelectedSubjectsToRepo() {
         display: block;
         margin-left: auto;
         margin-right: auto;
+    }
+
+    /* SURGICAL FIX: the guiding words sit inside the single front page box as a
+       blue placeholder, so they never look like the black text being typed. */
+    #classEntryBox::placeholder {
+        color: #6f8fd8 !important;   /* blue, but faint */
+        opacity: 1 !important;
+        font-weight: 400;            /* never bold */
     }
 
     input[type="file"] {
@@ -2275,14 +2289,26 @@ html.uploadsFingerScroll #uploadsPage {
     <img src="https://raw.githubusercontent.com/magawass/m/main/logo.png"   alt="Secondary School Logo" class="logo">
   <h1 style="text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);"><p style="font-size:28px;">MAGAWA SECONDARY SCHOOL</p></h1>
     <h2>EXAM PORTAL</h2>
-    <label for="selectedForm">Select Form / Sankhani Kalasi</label>
-    <select id="selectedForm" style="font-size:16px;" onchange="onResultsClassOrSchoolChange()">
+    <label for="classEntryBox">Lembani kalasi/Enter Form</label>
+    <!-- SURGICAL FIX: the class is chosen by typing in a text box (1-4, F1-F4 or
+         Form 1-Form 4). Typing the admin password in the same box and pressing
+         Enter logs into the admin page. The old dropdown is kept hidden only so
+         every existing class lookup keeps working unchanged. -->
+    <select id="selectedForm" style="display:none;" onchange="onResultsClassOrSchoolChange()">
       <option value="">-- Select Class --</option>
       <option value="form1">Form 1</option>
       <option value="form2">Form 2</option>
       <option value="form3">Form 3</option>
       <option value="form4">Form 4</option>
     </select>
+    <!-- SURGICAL FIX: the front page has ONE text box only. It takes the class,
+         the admin password, the exam number/name search and it displays the name
+         of the student that was searched. Only the View button appears at its end
+         once a name has been typed; the Pin is asked for in a popup. -->
+    <div id="frontPageEntryRow" style="display:flex; align-items:center; gap:6px; width:100%; max-width:400px; margin-left:auto; margin-right:auto; flex-wrap:nowrap;">
+      <input type="text" id="classEntryBox" placeholder="Type class, exam no. or name" aria-label="Select class" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" oninput="onClassEntryInput()" onkeydown="onClassEntryKeydown(event)" style="font-size:16px;height:45px;flex:1 1 auto;min-width:0;width:0;max-width:none;margin:0;color:#333333;font-weight:400;">
+      <button id="frontPageViewBtn" onclick="viewSelectedResult()" style="display:none; width:auto; max-width:none; margin:0; padding:0 16px; height:45px; box-sizing:border-box; font-size:0.95em; font-weight:600; white-space:nowrap; flex:0 0 auto;">View</button>
+    </div>
     <!-- Front page: the school selector is no longer shown. The student's section
          (DAY or ODL) is detected automatically from the exam number entered. -->
     <label for="resultsSchoolSelect" style="display:none;">Select School / Sankhani Sukulu</label>
@@ -2293,19 +2319,15 @@ html.uploadsFingerScroll #uploadsPage {
     </select>
     <!-- Student list container: appears automatically once a class is selected -->
     <div id="resultsStudentListContainer" style="display:none; margin-top:15px; text-align:left; width:100%; max-width:400px; margin-left:auto; margin-right:auto;">
-      <input type="text" id="resultsStudentSearch" placeholder="Search name or number..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="font-size:16px; width:100%; max-width:400px; padding:10px; border:1px solid #cc6600; border-radius:8px; background-color:#98FB9; color:#333; text-align:left; display:block; margin-bottom:8px;" oninput="filterResultsStudentList()">
-      <div id="resultsStudentList" style="max-height:260px; overflow-y:auto; border:1px solid #ddd; border-radius:8px; padding:4px;"></div>
+      <div id="resultsStudentList" style="display:none; max-height:none; overflow:visible; border:none; padding:0;"></div>
       <p id="resultsStudentListLoading" style="font-size:0.85em; color:#7f8c8d; text-align:center; display:none;">Loading students...</p>
     </div>
     <!-- Hidden fields that loadResults reads from (populated programmatically) -->
     <input type="hidden" id="studentNumberInput" value="">
     <input type="hidden" id="passwordInput" value="">
 
-    <!-- SURGICAL FIX: Front page buttons stacked for mobile visibility -->
-    <div style="display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; margin-top: 20px; max-width: 400px; margin-left: auto; margin-right: auto; width: 100%;">
-        <button onclick="openAdminLogin()" style="width: 100%; max-width: 400px;">ADMIN</button>
-    </div>
-
+    <!-- SURGICAL FIX: the ADMIN button is gone; the admin password is typed into
+         the class text box above, so the front page has no admin button. -->
     <p style="font-size:11px; margin-top: 15px; color: #7f8c8d;">Designed by CHIKUMBUTSO LUBAINI-099 40 39 325. All rights reserved.</p>
 
     <!-- Front Page Popup (only visible inside #initialPage) -->
@@ -2452,6 +2474,10 @@ src="https://raw.githubusercontent.com/magawass/m/main/logo.png" class="logo" al
     <input type="text" id="adminPassword" placeholder="" style="-webkit-text-security:disc;text-security:disc;font-size:16px;" oninput="document.getElementById('adminLoginError').style.display='none'">
     <div id="adminLoginError" style="color:#e74c3c; font-size:0.9em; display:none; margin-top:8px;"></div>
     <button id="adminLoginBtn" onclick="verifyAdmin()">Login</button>
+    <!-- SURGICAL FIX: re-access setup entry box. Hidden until it is unhidden in
+         File Uploads > Set-Up. Enter the setup password and press Enter. -->
+    <input type="text" id="adminSetupPw" aria-label="Re-access setup password" placeholder="Re-access setup (hidden)" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" disabled onkeydown="if(event.key==='Enter'||event.keyCode===13){event.preventDefault();adminSetupEntry();}" style="display:none;margin-top:10px;-webkit-text-security:disc;text-security:disc;font-size:16px;padding:12px;text-align:center;opacity:0.55;background:#eceff1;cursor:not-allowed;">
+    <div id="adminSetupStatus" style="color:#e74c3c; font-size:0.9em; display:none; margin-top:8px;"></div>
     <button id="setupWizardBtn" onclick="openSetupWizard()" style="background:#e67e22; margin-top:10px;">First-Time Setup</button>
     <button id="reaccessSetupBtn" onclick="openSetupAuth()" style="background:#e74c3c; margin-top:10px; display:none;">Re-access Setup</button>
     <button onclick="backToInitialPage()">Back</button>
@@ -2464,7 +2490,7 @@ src="https://raw.githubusercontent.com/magawass/m/main/logo.png" class="logo" al
         <button onclick="setActiveSection('DAY'); goToPage('adminHomePage')" style="width: 100%;">DAY</button>
         <button onclick="setActiveSection('ODL'); goToPage('adminHomePage')" style="width: 100%;">ODL</button>
     </div>
-    <button onclick="backToInitialPage()" style="max-width: 400px;">Logout</button>
+    <button onclick="backToInitialPage()" style="max-width: 400px;">Back</button>
 </div>
 
 <!-- SURGICAL FIX: Admin Home Page - stacked buttons for mobile visibility -->
@@ -2858,6 +2884,12 @@ src="https://raw.githubusercontent.com/magawass/m/main/logo.png" class="logo" al
 <p id="odlPasswordAccessStatus" style="font-size:11px; color:#2ecc71;"></p>
 <button onclick="savePasswordAccess()" style="background:#28a745;">Save Password Settings</button>
 
+<div style="margin-top:14px; display:flex; align-items:center; justify-content:center; gap:10px;">
+    <input type="checkbox" id="adminSetupEntryCheckbox" onchange="toggleAdminSetupEntry()" style="width:20px; height:20px; margin:0;">
+    <label for="adminSetupEntryCheckbox" style="margin:0; font-weight:bold;">Unhide Re-access Setup Box on Admin Page</label>
+</div>
+<p id="adminSetupEntryStatus" style="font-size:11px; color:#e74c3c;"></p>
+
 <div id="setupPasswordGenSection" style="display:block;">
 <hr style="margin: 20px 0; border: 1px solid #ccc;">
 <h3>Student Password Generator</h3>
@@ -3210,12 +3242,71 @@ function _switchToSection(section) {
     currentDataSha = {};
 }
 
-// Auto-detect section from exam number prefix: J0 → DAY, J8 → ODL
+// Auto-detect section from the exam number. The same class can store the number
+// with J0/M0 (DAY) or J8/M8 (ODL) prefixes and with different leading zeros, so
+// the letter prefix is ignored and the first significant digit decides.
 function _detectSection(examNumber) {
     const upper = (examNumber + '').trim().toUpperCase();
-    if (upper.startsWith('J0')) return 'DAY';
-    if (upper.startsWith('J8')) return 'ODL';
+    if (!upper) return null;
+    if (upper.startsWith('J0') || upper.startsWith('M0')) return 'DAY';
+    if (upper.startsWith('J8') || upper.startsWith('M8')) return 'ODL';
+    const digits = upper.replace(/[^0-9]/g, '');
+    if (!digits) return null;
+    if (digits.charAt(0) === '0') return 'DAY';
+    const significant = digits.replace(/^0+/, '');
+    if (significant.charAt(0) === '8') return 'ODL';
     return null; // cannot determine
+}
+
+// Numeric part of an exam number with every segment's leading zeros removed:
+// J8047/001, M8047/001 → 8047/1 and M047/001, M0047/001 → 47/1.
+function _examNumberKey(value) {
+    const s = String(value == null ? '' : value).trim().toUpperCase();
+    if (!s) return '';
+    const parts = s.split(/[^0-9]+/).filter(function (p) { return p.length > 0; });
+    if (parts.length === 0) return s.replace(/[^A-Z0-9]+/g, '');
+    return parts.map(function (p) { return p.replace(/^0+/, '') || '0'; }).join('/');
+}
+
+// True when two exam numbers identify the same student even though the stored
+// letter prefix or the leading zeros differ.
+function _sameExamNumber(a, b) {
+    const ka = _examNumberKey(a);
+    const kb = _examNumberKey(b);
+    return !!ka && ka === kb;
+}
+
+// Password stored for a student in the section config that is loaded right now.
+// Exact key first, then the same student stored under a different prefix.
+function _findStudentPassword(form, studentNumber) {
+    const table = currentConfig && currentConfig.studentPasswords && currentConfig.studentPasswords[form];
+    if (!table) return null;
+    const typed = String(studentNumber == null ? '' : studentNumber).trim().toUpperCase();
+    if (!typed) return null;
+    if (Object.prototype.hasOwnProperty.call(table, typed)) return table[typed];
+    for (const key in table) {
+        if (!Object.prototype.hasOwnProperty.call(table, key)) continue;
+        if (String(key).trim().toUpperCase() === typed) return table[key];
+    }
+    let found = null;
+    for (const key in table) {
+        if (!Object.prototype.hasOwnProperty.call(table, key)) continue;
+        if (_sameExamNumber(key, typed)) {
+            if (found !== null && String(found) !== String(table[key])) return null;
+            found = table[key];
+        }
+    }
+    return found;
+}
+
+function _studentHasPasswordRecord(form, studentNumber) {
+    const table = currentConfig && currentConfig.studentPasswords && currentConfig.studentPasswords[form];
+    if (!table) return false;
+    for (const key in table) {
+        if (!Object.prototype.hasOwnProperty.call(table, key)) continue;
+        if (_sameExamNumber(key, studentNumber)) return true;
+    }
+    return false;
 }
 
 let GITHUB_REPO = 'm';
@@ -4218,6 +4309,8 @@ async function initializeConfig(token) {
         var reaccessBtn = document.getElementById('reaccessSetupBtn');
         if (reaccessBtn && _setupDoneOnce) reaccessBtn.style.display = 'none';
     }
+    // SURGICAL FIX: admin page setup box stays disabled unless enabled in File Uploads > Set-Up
+    applyAdminSetupBoxState();
 }
 
 // ============================================================
@@ -4460,6 +4553,7 @@ async function handleSaveConfig() {
         stampDate: currentConfig.stampDate || '',
         stampEnabled: document.getElementById('stampToggleCheckbox').checked,
         uploadToggles: currentConfig.uploadToggles || {},
+        adminSetupEntryEnabled: currentConfig.adminSetupEntryEnabled === true,
         hideReaccessSetup: currentConfig.hideReaccessSetup || false
     };
 
@@ -5076,28 +5170,71 @@ async function verifyAdmin() {
         // LOGIN FLOW: Fetch encrypted token from GitHub → Decrypt → Inject
         // ============================================================
         
-        // Step 1: Fetch the encrypted token from GitHub
-        var encryptedSource = _sessionEncryptedToken || null;
-        if (!encryptedSource) {
-            var fetched = await fetchEncryptedTokenFromGitHub();
-            if (!fetched) {
+        // Step 1: the encrypted token can live in the DAY repo or in the ODL
+        // repo, so both are tried with the typed password. This keeps one admin
+        // password working after any logout, login or section change.
+        var candidates = [];
+        if (_sessionEncryptedToken) candidates.push({ encrypted: _sessionEncryptedToken, repo: GITHUB_REPO });
+        var sectionRepos = GITHUB_REPO === 'm1' ? ['m1', 'm'] : ['m', 'm1'];
+        sectionRepos.forEach(function (repo) {
+            var already = candidates.some(function (c) { return c.repo === repo; });
+            if (!already) candidates.push({ encrypted: null, repo: repo });
+        });
+
+        var token = null;
+        var encryptedSource = null;
+        var usedRepo = null;
+        var encryptedFound = false;
+        var rejectedStatus = null;
+
+        for (var ci = 0; ci < candidates.length; ci++) {
+            var candidate = candidates[ci];
+            var candidateSource = candidate.encrypted;
+            if (!candidateSource) {
+                var fetched = await fetchEncryptedTokenFromRepo(candidate.repo);
+                if (!fetched) continue;
+                candidateSource = fetched.encrypted;
+            }
+            if (!candidateSource) continue;
+            encryptedFound = true;
+
+            var candidateToken = null;
+            try {
+                candidateToken = await decryptToken(candidateSource, password);
+            } catch (decryptErr) {
+                continue; // this copy of the token is not locked with this password
+            }
+
+            // Step 2: Validate the decrypted token against GitHub API
+            var validation = await fetch('https://api.github.com/user', {
+                headers: { 'Authorization': 'Bearer ' + candidateToken, 'Accept': 'application/vnd.github.v3+json' }
+            });
+            if (!validation.ok) {
+                rejectedStatus = validation.status;
+                continue; // this copy of the token is no longer valid
+            }
+
+            token = candidateToken;
+            encryptedSource = candidateSource;
+            usedRepo = candidate.repo;
+            break;
+        }
+
+        if (!token) {
+            if (!encryptedFound) {
                 throw new Error('No encrypted token found on GitHub. Please click "First-Time Setup" to configure your token.');
             }
-            encryptedSource = fetched.encrypted;
+            if (rejectedStatus) {
+                throw new Error('GitHub rejected the token (HTTP ' + rejectedStatus + '). Invalid or expired.');
+            }
+            throw new Error('Incorrect password.');
         }
 
-        // Step 2: Decrypt the token using the password
-        var token = await decryptToken(encryptedSource, password);
+        // Keep the active section in step with the repo the token came from.
+        if (usedRepo === 'm1') setActiveSection('ODL');
+        else if (usedRepo === 'm') setActiveSection('DAY');
 
-        // Step 3: Validate the decrypted token against GitHub API
-        var validation = await fetch('https://api.github.com/user', {
-            headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github.v3+json' }
-        });
-        if (!validation.ok) {
-            throw new Error('GitHub rejected the token (HTTP ' + validation.status + '). Invalid or expired.');
-        }
-
-        // Step 4: INJECT TOKEN — make it available to all functions
+        // Step 3: INJECT TOKEN — make it available to all functions
         _decryptedGitHubToken = token;
         _isLoggedIn = true;
         _sessionEncryptedToken = encryptedSource; // Cache for session
@@ -5112,8 +5249,14 @@ async function verifyAdmin() {
             reaccessBtn.style.display = hidden ? 'none' : 'block';
         }
 
-        // Step 6: Load config and enter admin dashboard
-        await initializeConfig(token);
+        // Step 6: Load config and enter admin dashboard. A config hiccup must not
+        // throw the admin back out after a successful password check.
+        try {
+            await initializeConfig(token);
+        } catch (configErr) {
+            console.warn('Config load after login failed:', configErr);
+            try { await initializeConfig(null); } catch (configErr2) { /* keep going */ }
+        }
         goToPage('sectionSelectorPage');
 
     } catch (e) {
@@ -5137,6 +5280,238 @@ async function verifyAdmin() {
         if (setupBtn) setupBtn.style.display = _setupDoneOnce ? 'none' : 'block';
         if (reaccessBtn) reaccessBtn.style.display = _setupDoneOnce ? 'block' : 'none';
     }
+}
+
+// --- SURGICAL FIX: FRONT PAGE CLASS TEXT BOX ---
+// The class is typed in a text box. Typing the admin password in that same box
+// and pressing Enter hands it to the existing admin login routine.
+function normalizeClassEntry(raw) {
+    var t = (raw || '').trim().toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ');
+    if (!t) return '';
+    var m = t.match(/^(?:form|f)? ?([1-4])$/);
+    return m ? 'form' + m[1] : '';
+}
+
+function _formLabel(form) {
+    const m = /^form([1-4])$/.exec(form || '');
+    return m ? ('Form ' + m[1]) : (form || '');
+}
+
+// The guiding words are shown INSIDE the text box (blue placeholder), never
+// below it. Everything that used to print under the card stays hidden.
+function _frontPageMessage(text) {
+    const box = document.getElementById('classEntryBox');
+    const container = document.getElementById('resultsStudentListContainer');
+    const listEl = document.getElementById('resultsStudentList');
+    const loadingEl = document.getElementById('resultsStudentListLoading');
+    if (loadingEl) loadingEl.style.display = 'none';
+    if (listEl) { listEl.innerHTML = ''; listEl.style.display = 'none'; }
+    if (container) container.style.display = 'none';
+    if (!box) return;
+    box.placeholder = text || _frontPageGuidance();
+}
+
+// What the box tells the student to do next, depending on the chosen class.
+function _frontPageGuidance() {
+    const sel = document.getElementById('selectedForm');
+    const label = _formLabel(sel ? sel.value : '');
+    return label ? (label + ': type exam number or name') : 'Type class, exam no. or name';
+}
+
+function onClassEntryInput() {
+    var box = document.getElementById('classEntryBox');
+    var sel = document.getElementById('selectedForm');
+    if (!box || !sel) return;
+
+    var raw = box.value || '';
+
+    // A class code (1-4, F1-F4, Form 1-Form 4): select it and empty the box so
+    // the very same box is ready for the exam number or the name.
+    var code = normalizeClassEntry(raw);
+    if (code) {
+        box.value = '';
+        _frontPageClearMatch();
+        if (sel.value !== code) {
+            sel.value = code;
+            onResultsClassOrSchoolChange();
+        } else {
+            _frontPageMessage();
+        }
+        return;
+    }
+
+    if (!raw.trim()) {
+        _frontPageClearMatch();
+        _frontPageMessage();
+        return;
+    }
+
+    // Anything else is the student lookup: exam number or name. With no class
+    // chosen yet, every class is searched.
+    _frontPageSearchAnyClass(raw, false);
+}
+
+function onClassEntryKeydown(event) {
+    if (!(event.key === 'Enter' || event.keyCode === 13)) return;
+    event.preventDefault();
+    var box = document.getElementById('classEntryBox');
+    var sel = document.getElementById('selectedForm');
+    if (!box || !sel) return;
+    var raw = (box.value || '').trim();
+    if (!raw) return;
+
+    // A student is already shown: Enter asks for the Pin, exactly like View.
+    if (_frontPageMatchIndex !== null) {
+        viewSelectedResult();
+        return;
+    }
+
+    var code = normalizeClassEntry(raw);
+    if (code) {
+        box.value = '';
+        _frontPageClearMatch();
+        if (sel.value !== code) {
+            sel.value = code;
+            onResultsClassOrSchoolChange();
+        } else {
+            _frontPageMessage();
+        }
+        return;
+    }
+
+    // Looks like a class was meant: say so instead of trying a password.
+    if (/^[1-4]$/.test(raw) || /^(forms?|f)\b/i.test(raw)) {
+        showFrontPagePopup('Class not found. Type 1-4 or Form 1-Form 4.');
+        return;
+    }
+
+    // A lookup is either an exam number (it always has a "/") or a name: text
+    // with no digits that is more than one word. A password is neither.
+    var looksLikeName = !/[0-9\/]/.test(raw) && raw.indexOf(' ') >= 0;
+    var isLookup = raw.indexOf('/') >= 0 || looksLikeName;
+    if (isLookup) {
+        _frontPageSearchAnyClass(raw, true);
+        return;
+    }
+
+    // Anything else is treated as the admin password.
+    frontPageAdminLogin();
+}
+
+function frontPageAdminLogin() {
+    var box = document.getElementById('classEntryBox');
+    var field = document.getElementById('adminPassword');
+    if (!box || !field) return;
+
+    var pw = (box.value || '').trim();
+    if (!pw) {
+        showFrontPagePopup('Please enter your password.');
+        return;
+    }
+
+    var errEl = document.getElementById('adminLoginError');
+    if (errEl) { errEl.textContent = ''; errEl.style.display = 'none'; }
+
+    // Hand the password to the existing admin login routine unchanged.
+    field.value = pw;
+    box.value = '';
+    _frontPageClearMatch();
+    _frontPageMessage();
+
+    return verifyAdmin().then(function() {
+        if (!_isLoggedIn) {
+            // Stay on the front page: report the failure without leaving a
+            // student stuck on the admin card.
+            var msg = (errEl && errEl.textContent) ? errEl.textContent : 'Incorrect password.';
+            field.value = '';
+            if (errEl) { errEl.textContent = ''; errEl.style.display = 'none'; }
+            showFrontPagePopup(msg);
+        }
+    });
+}
+
+// --- SURGICAL FIX: ADMIN PAGE RE-ACCESS SETUP ENTRY BOX ---
+function _adminSetupMessage(msg) {
+    var el = document.getElementById('adminSetupStatus');
+    if (!el) return;
+    if (msg) {
+        el.textContent = msg;
+        el.style.display = 'block';
+    } else {
+        el.textContent = '';
+        el.style.display = 'none';
+    }
+}
+
+async function adminSetupEntry() {
+    var box = document.getElementById('adminSetupPw');
+    if (!box || box.disabled || box.style.display === 'none') return;
+
+    var pw = (box.value || '').trim();
+    if (!pw) {
+        _adminSetupMessage('Please enter the setup password.');
+        return;
+    }
+
+    if (!currentConfig) {
+        await initializeConfig(null);
+    }
+
+    var expected = currentConfig ? currentConfig.setupPassword : null;
+    if (!expected) {
+        box.value = '';
+        _adminSetupMessage('No setup password is configured yet. Use First-Time Setup.');
+        return;
+    }
+
+    if (pw !== expected) {
+        box.value = '';
+        _adminSetupMessage('Incorrect setup password.');
+        return;
+    }
+
+    box.value = '';
+    _adminSetupMessage('');
+    openSetupWizard();
+}
+
+function applyAdminSetupBoxState() {
+    var enabled = !!(currentConfig && currentConfig.adminSetupEntryEnabled === true);
+
+    var box = document.getElementById('adminSetupPw');
+    if (box) {
+        // Hidden by default; only the File Uploads > Set-Up switch unhides it.
+        box.style.display = enabled ? 'block' : 'none';
+        box.disabled = !enabled;
+        if (!enabled) box.value = '';
+        box.placeholder = enabled ? 'Re-access setup password' : 'Re-access setup (hidden)';
+        box.style.opacity = enabled ? '1' : '0.55';
+        box.style.background = enabled ? '' : '#eceff1';
+        box.style.cursor = enabled ? 'text' : 'not-allowed';
+        if (!enabled) _adminSetupMessage('');
+    }
+
+    var cb = document.getElementById('adminSetupEntryCheckbox');
+    if (cb) cb.checked = enabled;
+
+    var status = document.getElementById('adminSetupEntryStatus');
+    if (status) {
+        status.textContent = enabled
+            ? 'Re-access setup box is UNHIDDEN on the admin page.'
+            : 'Re-access setup box is HIDDEN on the admin page.';
+        status.style.color = enabled ? '#2ecc71' : '#e74c3c';
+    }
+}
+
+function toggleAdminSetupEntry() {
+    var cb = document.getElementById('adminSetupEntryCheckbox');
+    if (!currentConfig) {
+        if (cb) cb.checked = false;
+        alert('Configuration not loaded. Please enter Authorization Code.');
+        return;
+    }
+    currentConfig.adminSetupEntryEnabled = !!(cb && cb.checked);
+    applyAdminSetupBoxState();
 }
 
 function openAdminHome() {
@@ -6045,9 +6420,17 @@ function openDataEntryAuth() {
 
 // === RESULTS PAGE: Student list with password + View per row ===
 let _resultsStudentData = []; // cached student data for the selected class+school
+// Every student of every class, loaded once so a name or an exam number can be
+// typed before a class has been chosen.
+let _allFormsStudents = null;
+let _allFormsLoading = null;
 let _resultsSelectedSchool = null; // the school the user selected in the results dropdown
 let _resultsCurrentIdx = 0; // current position when displaying one student at a time
 let _portalLoadSeq = 0; // guards against overlapping class loads
+// The student found in the single front page box (index in _resultsStudentData)
+// and the name that box is showing. Empty until a student has been typed.
+let _frontPageMatchIndex = null;
+let _frontPageDisplayName = '';
 
 // Front page lookup: read the class list of one section.
 // Only that section's own current list is used; if the class has no list there,
@@ -6077,17 +6460,77 @@ async function _portalLoadSectionStudents(form, section) {
     return rows;
 }
 
+// Load every class (all four forms, DAY and ODL) once. Used only when no class
+// is chosen on the front page, so a name or exam number still finds its student.
+async function _loadAllFormsStudents() {
+    if (_allFormsStudents) return _allFormsStudents;
+    if (_allFormsLoading) return _allFormsLoading;
+    const previousSection = _activeSection;
+    _allFormsLoading = (async function () {
+        const merged = [];
+        let aborted = false;
+        for (const form of ['form1', 'form2', 'form3', 'form4']) {
+            if (aborted) break;
+            for (const section of ['DAY', 'ODL']) {
+                // A class chosen meanwhile takes over: stop loading every class.
+                if (document.getElementById('selectedForm').value) { aborted = true; break; }
+                let rows = [];
+                try {
+                    rows = await _portalLoadSectionStudents(form, section);
+                } catch (e) {
+                    rows = [];
+                }
+                (rows || []).forEach(function (s) {
+                    const row = Object.assign({}, s);
+                    row.__section = section;
+                    row.__form = form;
+                    merged.push(row);
+                });
+            }
+        }
+        try { _switchToSection(previousSection); } catch (e) {}
+        merged.sort(function (a, b) {
+            const examA = String(a["Exam Number"] || '').trim();
+            const examB = String(b["Exam Number"] || '').trim();
+            return examA.localeCompare(examB, undefined, { numeric: true, sensitivity: 'base' });
+        });
+        _allFormsLoading = null;
+        if (aborted) return null;
+        _allFormsStudents = merged;
+        return merged;
+    })();
+    return _allFormsLoading;
+}
+
+// A lookup when no class is chosen searches every class.
+async function _frontPageSearchAnyClass(typed, showMiss) {
+    const sel = document.getElementById('selectedForm');
+    if (sel && sel.value) { _frontPageSearch(typed, showMiss); return; }
+    let rows = _allFormsStudents;
+    if (!rows) {
+        _frontPageMessage('Loading classes...');
+        rows = await _loadAllFormsStudents();
+        const box = document.getElementById('classEntryBox');
+        if (!sel || sel.value || !rows) return; // a class was chosen meanwhile
+        _frontPageMessage();
+        if (!box || (box.value || '').trim() !== String(typed || '').trim()) return;
+    }
+    if (!sel || sel.value) return;
+    _resultsStudentData = rows;
+    _frontPageSearch(typed, showMiss);
+}
+
 async function onResultsClassOrSchoolChange() {
     const form = document.getElementById('selectedForm').value;
     const container = document.getElementById('resultsStudentListContainer');
     const listEl = document.getElementById('resultsStudentList');
     const loadingEl = document.getElementById('resultsStudentListLoading');
-    const searchEl = document.getElementById('resultsStudentSearch');
 
     if (!form) {
         container.style.display = 'none';
         _resultsStudentData = [];
         _resultsSelectedSchool = null;
+        _frontPageClearMatch();
         return;
     }
 
@@ -6095,8 +6538,9 @@ async function onResultsClassOrSchoolChange() {
     _resultsCurrentIdx = 0;
     container.style.display = 'block';
     listEl.innerHTML = '';
-    loadingEl.style.display = 'block';
-    searchEl.value = '';
+    listEl.style.display = 'none';
+    loadingEl.style.display = 'none';
+    _frontPageMessage('Loading ' + _formLabel(form) + '...');
 
     // No school is chosen on the front page any more: load this class from BOTH
     // sections (DAY and ODL), tag every student with its section, then show them
@@ -6126,9 +6570,11 @@ async function onResultsClassOrSchoolChange() {
     }
 
     if (merged.length === 0) {
-        listEl.innerHTML = '<p style="padding:10px;text-align:center;color:#e74c3c;font-size:0.85em;">No students found for this class.</p>';
         loadingEl.style.display = 'none';
         _resultsStudentData = [];
+        _frontPageClearMatch();
+        _frontPageMessage();
+        showFrontPagePopup('No students found for ' + _formLabel(form) + '.');
         return;
     }
 
@@ -6140,116 +6586,227 @@ async function onResultsClassOrSchoolChange() {
     });
 
     loadingEl.style.display = 'none';
+    // No name is shown just because a class was chosen: the box only displays a
+    // name once the student has actually typed the exam number or the name.
+    _frontPageMessage();
     renderResultsStudentList();
 }
 
-function _getFilteredResultsStudents() {
-    const searchTerm = (document.getElementById('resultsStudentSearch').value || '').trim().toLowerCase();
-    let filtered = _resultsStudentData;
-    if (searchTerm) {
-        // An exact exam number identifies its student before partial/name matches.
-        const exactExamMatch = _resultsStudentData.filter(s =>
-            String(s["Exam Number"] || '').trim().toLowerCase() === searchTerm);
-        if (exactExamMatch.length) {
-            // Same number can exist in both DAY and ODL: show the section that the
-            // exam number itself points to first (J0 = DAY, J8 = ODL).
-            const preferredSection = _detectSection(searchTerm);
-            if (preferredSection && exactExamMatch.length > 1) {
-                return exactExamMatch.slice().sort(function (a, b) {
-                    return (a.__section === preferredSection ? 0 : 1) - (b.__section === preferredSection ? 0 : 1);
-                });
+// A number only counts when it is complete: every digit of the stored number has
+// been typed. Only the letter prefix and leading zeros may differ (M047/001 and
+// M0047/001 are the same student), a missing digit is never a match.
+function _completeExamKey(value) {
+    return String(value == null ? '' : value).replace(/[^0-9]/g, '').replace(/^0+/, '');
+}
+
+// The words of a name, with apostrophes, quotes, full stops, hyphens and any
+// other mark turned into a plain space.
+function _nameWords(value) {
+    return String(value == null ? '' : value)
+        .toLowerCase()
+        // Apostrophes and quotes are glued away, so NG'ANJO stays one word, but
+        // any other mark (full stop, hyphen, comma, slash) becomes a space.
+        .replace(/['\u2018\u2019\u02bc\u00b4`"]/g, '')
+        .replace(/[^a-z0-9\u00c0-\u024f]+/g, ' ')
+        .trim()
+        .split(' ')
+        .filter(function (w) { return w.length > 0; });
+}
+
+function _nameKey(value) {
+    return _nameWords(value).join('');
+}
+
+// The whole name has to be typed, but it is matched on its letters alone: the
+// punctuation and spacing used, the capitals, and the order of the names do not
+// matter (NGANJO MERCY, NG'ANJO MERCY and Mercy Ng'anjo are one student).
+function _sameFullName(a, b) {
+    const ka = _nameKey(a);
+    const kb = _nameKey(b);
+    if (!ka || !kb) return false;
+    if (ka === kb) return true;
+    const words = _nameWords(a);
+    const reversed = words.slice().reverse().join('');
+    if (reversed && reversed === kb) return true;
+    // A stored middle initial (CHIPHIKO J. ALEX) may be left out, as long as at
+    // least two real names are still typed (a surname on its own is not enough).
+    const longWords = words.filter(function (w) { return w.length > 1; });
+    if (longWords.length >= 2 && longWords.length < words.length) {
+        if (longWords.join('') === kb) return true;
+        if (longWords.slice().reverse().join('') === kb) return true;
+    }
+    return false;
+}
+
+// Find the student whose complete number, or complete name, was typed.
+function _frontPageLookup(typed) {
+    const term = (typed || '').trim();
+    if (!term) return { exam: [], name: [], partial: 0 };
+    const lower = term.toLowerCase();
+
+    // Exam number: nothing is shown until its last digit has been typed.
+    const typedKey = _completeExamKey(term);
+    let exam = typedKey ? _resultsStudentData.filter(function (s) {
+        return _completeExamKey(s["Exam Number"]) === typedKey;
+    }) : [];
+    if (exam.length > 1) {
+        // The same number written in two lists: the exact spelling wins.
+        const exact = exam.filter(s => (s["Exam Number"] || '').trim().toLowerCase() === lower);
+        if (exact.length) exam = exact;
+    }
+
+    // Name: nothing is shown until its last letter has been typed.
+    const name = _resultsStudentData.filter(s => _sameFullName(s["STUDENT'S NAME"], term));
+
+    let partial = 0;
+    const typedName = _nameKey(term);
+    _resultsStudentData.forEach(function (s) {
+        const n = _nameKey(s["STUDENT'S NAME"]);
+        const e = (s["Exam Number"] || '').trim().toLowerCase();
+        if ((typedName && n.indexOf(typedName) >= 0) || e.indexOf(lower) >= 0) partial++;
+    });
+    return { exam: exam, name: name, partial: partial };
+}
+
+// The front page shows one student at a time: the name is written in the single
+// text box and the Pin box + View button appear at its end.
+function _frontPageShowPinView(show) {
+    const btn = document.getElementById('frontPageViewBtn');
+    if (btn) {
+        btn.style.display = show ? 'inline-block' : 'none';
+        if (!show) btn.dataset.studentIndex = '';
+    }
+}
+
+function _frontPageClearMatch() {
+    _frontPageMatchIndex = null;
+    _frontPageDisplayName = '';
+    const box = document.getElementById('classEntryBox');
+    if (box) {
+        box.style.backgroundColor = '';
+        box.style.fontWeight = '';
+    }
+    _frontPageShowPinView(false);
+}
+
+// Back from a report: the box is emptied and its guiding words come back, so the
+// next student can be typed straight in. The chosen class stays selected.
+function _resetFrontPageEntry() {
+    const box = document.getElementById('classEntryBox');
+    const sel = document.getElementById('selectedForm');
+    if (box) box.value = '';
+    _frontPageClearMatch();
+    _frontPageMessage();
+}
+
+function _setFrontPageStudentRow(name, studentIndex) {
+    // Kept for the existing call sites: an empty name clears the match, a name
+    // puts that student in the single box.
+    if (!name) {
+        _frontPageClearMatch();
+        return;
+    }
+    if (studentIndex === null || studentIndex === undefined || studentIndex === '') return;
+    const student = _resultsStudentData[parseInt(studentIndex, 10)];
+    if (student) _setFrontPageMatch(student);
+}
+
+function _setFrontPageMatch(student) {
+    const box = document.getElementById('classEntryBox');
+    if (!box || !student) return;
+    const idx = _resultsStudentData.indexOf(student);
+    _frontPageMatchIndex = idx;
+    _frontPageDisplayName = (student["STUDENT'S NAME"] || '').trim();
+    // The same box now displays the name it found.
+    box.value = _frontPageDisplayName;
+    box.style.backgroundColor = '#FFE9EF';
+    box.style.fontWeight = '400'; // the name is shown plain, never bold
+    _frontPageShowPinView(true);
+    const btn = document.getElementById('frontPageViewBtn');
+    if (btn) btn.dataset.studentIndex = String(idx);
+}
+
+// Look the typed text up and show the result. showMiss decides whether a miss
+// is explained (it is explained on Enter, not on every keystroke).
+function _frontPageSearch(typed, showMiss) {
+    const term = (typed || '').trim();
+    if (!term) {
+        _frontPageClearMatch();
+        _frontPageMessage();
+        return;
+    }
+    if (_resultsStudentData.length === 0) {
+        _frontPageClearMatch();
+        if (showMiss) showFrontPagePopup('Type the class first (1-4 or Form 1-Form 4), then the exam number.');
+        return;
+    }
+
+    const found = _frontPageLookup(term);
+    const candidates = found.exam.length ? found.exam : found.name;
+
+    if (candidates.length === 1) {
+        _setFrontPageMatch(candidates[0]);
+        return;
+    }
+    if (candidates.length > 1) {
+        _frontPageClearMatch();
+        if (showMiss) {
+            const chosenForm = document.getElementById('selectedForm').value;
+            if (chosenForm) {
+                showFrontPagePopup('More than one student matches. Type the whole exam number.');
+            } else {
+                showFrontPagePopup('That name or number is in more than one class. Type the class first (1-4).');
             }
-            return exactExamMatch;
         }
-        filtered = _resultsStudentData.filter(s => {
-            const name = (s["STUDENT'S NAME"] || '').trim().toLowerCase();
-            const examNo = (s["Exam Number"] || '').trim().toLowerCase();
-            return name.includes(searchTerm) || examNo.includes(searchTerm);
-        });
-        if (filtered.length === 0) {
-            // Last resort, ODL numbers only: the same ODL number can be stored
-            // with a different letter prefix (J8... / M8...), so compare digits.
-            // An exact digit match keeps this from picking the wrong student.
-            const typedDigits = searchTerm.replace(/\D/g, '');
-            const looksOdl = /^[jm]?8/.test(searchTerm.trim());
-            if (looksOdl && typedDigits) {
-                filtered = _resultsStudentData.filter(s =>
-                    String(s["Exam Number"] || '').replace(/\D/g, '') === typedDigits);
-            }
+        return;
+    }
+
+    // Nothing complete yet: no name is shown and nothing is printed outside the
+    // box. Enter explains the miss in the usual popup.
+    _frontPageClearMatch();
+    if (showMiss) {
+        const form = document.getElementById('selectedForm').value;
+        if (found.partial > 0) {
+            showFrontPagePopup('Type the full name or the exam number to see the student.');
+        } else {
+            showFrontPagePopup('No matching student in ' + (_formLabel(form) || 'this class') + '.');
         }
     }
-    return filtered;
 }
 
 function renderResultsStudentList() {
-    const listEl = document.getElementById('resultsStudentList');
-    const searchBox = document.getElementById('resultsStudentSearch');
-    const typed = (searchBox && searchBox.value ? searchBox.value : '').trim();
+    // There is no separate list any more: the single box shows the name.
+    const box = document.getElementById('classEntryBox');
+    const term = box ? (box.value || '').trim() : '';
+    if (!term) return; // a freshly loaded class must keep its own hint
+    _frontPageSearch(term, false);
+}
 
-    // Selecting a class must not reveal any name: a student row is only built
-    // once something has actually been searched for.
-    if (!typed) {
-        _resultsCurrentIdx = 0;
-        listEl.innerHTML = '<p style="padding:10px;text-align:center;color:#7f8c8d;font-size:0.85em;">Type a name or exam number to search.</p>';
+async function viewSelectedResult() {
+    const viewBtn = document.getElementById('frontPageViewBtn');
+    let idx = (viewBtn && viewBtn.dataset) ? viewBtn.dataset.studentIndex : '';
+    if ((idx === '' || idx === undefined || idx === null) && _frontPageMatchIndex !== null) {
+        idx = String(_frontPageMatchIndex);
+    }
+    if (idx === '' || idx === undefined || idx === null) {
+        showFrontPagePopup('Search for a student first.');
         return;
     }
-
-    const filtered = _getFilteredResultsStudents();
-
-    if (filtered.length === 0) {
-        listEl.innerHTML = '<p style="padding:10px;text-align:center;color:#7f8c8d;font-size:0.85em;">No matching students found.</p>';
-        return;
-    }
-
-    // Clamp index
-    if (_resultsCurrentIdx >= filtered.length) _resultsCurrentIdx = filtered.length - 1;
-    if (_resultsCurrentIdx < 0) _resultsCurrentIdx = 0;
-
-    const student = filtered[_resultsCurrentIdx];
-    const origIndex = _resultsStudentData.indexOf(student);
-    const name = (student["STUDENT'S NAME"] || '').trim();
-    const examNo = (student["Exam Number"] || '').trim();
-
-    let html = '';
-    // Retain the existing spacing without showing student-counter numbers.
-    html += '<div aria-hidden="true" style="display:flex;align-items:center;justify-content:center;padding:4px 0;">';
-    html += '  <span style="font-size:0.85em;color:#555;">&nbsp;</span>';
-    html += '</div>';
-
-    // Single student row: name + pin input + View button
-    html += '<div style="display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid #eee;flex-wrap:nowrap;">';
-    const safeName = name.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    html += '  <input type="text" readonly aria-label="Student name" value="' + safeName + '" style="flex:1 1 auto;min-width:0;width:0;max-width:none;margin:0;padding:8px 6px;border:1px solid transparent;outline:none;box-shadow:none;border-radius:6px;background-color:#98FB9;color:#333;text-align:left;font-size:16px;text-overflow:ellipsis;">';
-    html += '  <input type="text" id="rpw_' + origIndex + '" inputmode="numeric" maxlength="4" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Pin" style="-webkit-text-security:disc;text-security:disc;font-size:16px;width:70px;min-width:60px;padding:8px 6px;border:1px solid #cc6600;border-radius:6px;background-color:#98FB9;color:#333;text-align:center;flex:0 0 auto;">';
-    html += '  <button onclick="viewResultForRow(' + origIndex + ')" style="display:inline-block;width:auto;max-width:none;margin-top:0;padding:8px 16px;font-size:0.95em;font-weight:600;white-space:nowrap;flex:0 0 auto;">View</button>';
-    html += '</div>';
-
-    listEl.innerHTML = html;
+    // No Pin box on the card: pressing View opens the popup text box that asks
+    // for the Pin, then opens the report with it.
+    const password = await showPasswordModal('Enter the Pin to view results:');
+    if (password === null) return;
+    return viewResultForRow(parseInt(idx, 10), password);
 }
 
-function navResultsStudent(direction) {
-    const filtered = _getFilteredResultsStudents();
-    if (filtered.length === 0) return;
-    _resultsCurrentIdx += direction;
-    if (_resultsCurrentIdx < 0) _resultsCurrentIdx = 0;
-    if (_resultsCurrentIdx >= filtered.length) _resultsCurrentIdx = filtered.length - 1;
-    renderResultsStudentList();
-}
-
-function filterResultsStudentList() {
-    _resultsCurrentIdx = 0;
-    renderResultsStudentList();
-}
-
-async function viewResultForRow(studentIndex) {
+async function viewResultForRow(studentIndex, passwordOverride) {
     const student = _resultsStudentData[studentIndex];
     if (!student) {
         showFrontPagePopup('Student not found.');
         return;
     }
     const examNo = (student["Exam Number"] || '').trim().toUpperCase();
-    const pwInput = document.getElementById('rpw_' + studentIndex);
-    const password = pwInput ? pwInput.value.trim() : '';
+    const password = (passwordOverride == null ? '' : String(passwordOverride)).trim();
 
     if (!password) {
         showFrontPagePopup('Please enter your password.');
@@ -6260,6 +6817,12 @@ async function viewResultForRow(studentIndex) {
     document.getElementById('studentNumberInput').value = examNo;
     document.getElementById('passwordInput').value = password;
 
+    // A student found before a class was chosen is opened in their own class.
+    if (student.__form) {
+        const formSel = document.getElementById('selectedForm');
+        if (formSel && formSel.value !== student.__form) formSel.value = student.__form;
+    }
+
     // No school is selected on the front page: open the report from the section
     // this student was loaded from (fallback: exam-number prefix, then current).
     const studentSection = student.__section || _detectSection(examNo) || _activeSection;
@@ -6268,8 +6831,6 @@ async function viewResultForRow(studentIndex) {
 
     await loadResults(true);
 
-    // Clear the password field after attempt
-    if (pwInput) pwInput.value = '';
 }
 
 // SURGICAL FIX - Password logic when disabled
@@ -6324,11 +6885,39 @@ async function loadResults(isStudentPortal) {
 
                 if (!sectionUnlocked) continue;
 
-                const studentPw = currentConfig.studentPasswords && currentConfig.studentPasswords[form] && currentConfig.studentPasswords[form][studentNumber];
-                if (studentPw && password === (studentPw + '').trim()) {
+                const studentPw = _findStudentPassword(form, studentNumber);
+                if (studentPw !== null && studentPw !== undefined && String(studentPw).trim() !== '' && password === String(studentPw).trim()) {
                     passwordMatched = true;
                     matchedSection = section;
                     break;
+                }
+            }
+
+            // Students whose password was never generated (added to the class list
+            // after the last password run) can still open their progress report
+            // with the app's default password 000, in DAY as well as ODL.
+            if (!passwordMatched && password === '000') {
+                for (const section of sectionsToTry) {
+                    _switchToSection(section);
+                    await initializeConfig(null);
+
+                    const sectionUnlocked = section === 'DAY'
+                        ? currentConfig.dayPasswordEnabled !== false
+                        : currentConfig.odlPasswordEnabled !== false;
+                    if (!sectionUnlocked) continue;
+
+                    let rows = [];
+                    try {
+                        rows = (await fetchClassData(form)) || [];
+                    } catch (e) {
+                        rows = [];
+                    }
+                    const inClassList = rows.some(s => _sameExamNumber(s["Exam Number"], studentNumber));
+                    if (inClassList && !_studentHasPasswordRecord(form, studentNumber)) {
+                        passwordMatched = true;
+                        matchedSection = section;
+                        break;
+                    }
                 }
             }
 
@@ -6356,13 +6945,17 @@ async function loadResults(isStudentPortal) {
             return;
         }
 
-        const student = data.find(s => (s["Exam Number"] + '').trim().toUpperCase() === studentNumber);
+        const student = data.find(s => _sameExamNumber(s["Exam Number"], studentNumber));
 
         if (!student) {
             showFrontPagePopup('Incorrect exam number.');
             hideLoading();
             return;
         }
+
+        // Use the exam number exactly as it is stored in the class list, so every
+        // position/rank lookup below finds this student.
+        const reportExamNo = (student["Exam Number"] + '').trim();
 
         const studentsWithMetrics = [];
         for (const s of data) {
@@ -6385,7 +6978,7 @@ async function loadResults(isStudentPortal) {
 
         document.getElementById('reportStudentName').textContent = student["STUDENT'S NAME"] || '-';
         document.getElementById('reportForm').textContent = form.toUpperCase();
-        document.getElementById('reportExamNo').textContent = studentNumber;
+        document.getElementById('reportExamNo').textContent = reportExamNo;
         document.getElementById('reportTerm').textContent = currentConfig.term;
         document.getElementById('reportYear').textContent = currentConfig.year || '2025';
         document.getElementById('reportSex').textContent = student["Sex"] || '-';
@@ -6429,7 +7022,7 @@ async function loadResults(isStudentPortal) {
             const teacher = hasScore ? (currentConfig.teachers[form][subject] || DEFAULT_TEACHER) : '';
 
             const posMap = computeSubjectPositions(form, subject, data);
-            const subjectPos = hasScore ? (posMap[studentNumber] || '') : '';
+            const subjectPos = hasScore ? (posMap[reportExamNo] || '') : '';
 
             if (form === 'form1' || form === 'form2') {
                 remark = hasScore ? lowerFormRemarkFromGrade(grade) : '';
@@ -6471,7 +7064,7 @@ async function loadResults(isStudentPortal) {
         let overallRank = 'N/A';
         let positionNum = null;
         if (studentMetrics.rankable) {
-            const studentMetric = rankableStudents.find(s => s.examNo === studentNumber);
+            const studentMetric = rankableStudents.find(s => s.examNo === reportExamNo);
             if (studentMetric) {
                 positionNum = studentMetric.__pos;
                 overallRank = studentMetric.__pos;
@@ -6526,6 +7119,9 @@ function handleProgressBack() {
     }
     if (lastCallingPage === 'initialPage') {
         goToPage('initialPage');
+        // The report that was open is finished: empty the box and bring back its
+        // guiding words so a new student can be entered straight away.
+        _resetFrontPageEntry();
         // Refresh student list if class and school are already selected
         if (document.getElementById('selectedForm').value) {
             onResultsClassOrSchoolChange();
@@ -10111,7 +10707,8 @@ async function saveGradeRanges(form) {
             odlPasswordEnabled: currentConfig.odlPasswordEnabled !== undefined ? currentConfig.odlPasswordEnabled : (currentConfig.passwordEnabled !== false),
             sneColumnVisible: currentConfig.sneColumnVisible,
             setupPassword: currentConfig.setupPassword || null,
-            studentPasswords: currentConfig.studentPasswords || {}
+            studentPasswords: currentConfig.studentPasswords || {},
+            adminSetupEntryEnabled: currentConfig.adminSetupEntryEnabled === true
         };
 
         const jsonContent = JSON.stringify(saveConfig, null, 2);
@@ -10156,7 +10753,8 @@ async function instantSaveGradeConfigToGitHub() {
             odlPasswordEnabled: currentConfig.odlPasswordEnabled !== undefined ? currentConfig.odlPasswordEnabled : (currentConfig.passwordEnabled !== false),
             sneColumnVisible: currentConfig.sneColumnVisible,
             setupPassword: currentConfig.setupPassword || null,
-            studentPasswords: currentConfig.studentPasswords || {}
+            studentPasswords: currentConfig.studentPasswords || {},
+            adminSetupEntryEnabled: currentConfig.adminSetupEntryEnabled === true
         };
 
         const jsonContent = JSON.stringify(saveConfig, null, 2);
@@ -11468,4 +12066,3 @@ document.getElementById('archivedReportsViewBtn').addEventListener('click', sear
 
 </body>
 </html>
-
