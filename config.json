@@ -1052,5 +1052,6 @@
     "passwordGen": true,
     "pasteGrades": false
   },
+  "adminSetupEntryEnabled": false,
   "hideReaccessSetup": true
 }
