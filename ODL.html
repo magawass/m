@@ -659,6 +659,20 @@ function saveSelectedSubjectsToRepo() {
         overflow-x: hidden;
     }
 
+    /* SURGICAL FIX: front page breathing room. A small gap between "EXAM PORTAL"
+       and the "Lembani kalasi/Enter Form" label, another between that label and
+       the text box under it, and another between the text box and the credit
+       line below it. !important keeps these gaps on phones as well, where
+       .page label / .page p tighten every margin. Nothing changes size: the
+       card, the label, the text box and the View button keep their dimensions. */
+    #initialPage label[for="classEntryBox"] {
+        margin-top: 22px !important;
+        margin-bottom: 10px !important;
+    }
+    #initialPage > p {
+        margin-top: 26px !important;
+    }
+
     /* SURGICAL FIX: Fix admin login card on mobile — same treatment as #initialPage.
        Only vertical movement, no horizontal drift or pinch-zoom on the card. */
     #adminLoginPage {
@@ -5351,7 +5365,7 @@ function onClassEntryInput() {
     _frontPageSearchAnyClass(raw, false);
 }
 
-function onClassEntryKeydown(event) {
+async function onClassEntryKeydown(event) {
     if (!(event.key === 'Enter' || event.keyCode === 13)) return;
     event.preventDefault();
     var box = document.getElementById('classEntryBox');
@@ -5386,11 +5400,25 @@ function onClassEntryKeydown(event) {
     }
 
     // A lookup is either an exam number (it always has a "/") or a name: text
-    // with no digits that is more than one word. A password is neither.
-    var looksLikeName = !/[0-9\/]/.test(raw) && raw.indexOf(' ') >= 0;
-    var isLookup = raw.indexOf('/') >= 0 || looksLikeName;
+    // with letters and no digits. A name may be the whole name, a surname or a
+    // name typed only in part, and it is found whether the student is in DAY or
+    // in ODL, because both class lists are searched. A password has no letters
+    // unless it is a single word, so a single word is still tried as password.
+    var hasLetter = /[a-z]/i.test(raw);
+    var hasDigit = /[0-9]/.test(raw);
+    var isLookup = raw.indexOf('/') >= 0 || (hasLetter && !hasDigit);
     if (isLookup) {
-        _frontPageSearchAnyClass(raw, true);
+        var mayBePassword = hasLetter && !hasDigit && raw.indexOf(' ') < 0;
+        // A single word is not explained as a miss yet: it may be the password.
+        var status = await _frontPageSearchAnyClass(raw, !mayBePassword, true);
+        if (_frontPageMatchIndex !== null) return; // the student's name is now in the box
+        if (mayBePassword) {
+            if (status === 'multi') {
+                showFrontPagePopup('More than one student matches. Type the full name or the exam number.');
+            } else {
+                frontPageAdminLogin();
+            }
+        }
         return;
     }
 
@@ -6503,21 +6531,21 @@ async function _loadAllFormsStudents() {
 }
 
 // A lookup when no class is chosen searches every class.
-async function _frontPageSearchAnyClass(typed, showMiss) {
+async function _frontPageSearchAnyClass(typed, showMiss, allowPartial) {
     const sel = document.getElementById('selectedForm');
-    if (sel && sel.value) { _frontPageSearch(typed, showMiss); return; }
+    if (sel && sel.value) { return _frontPageSearch(typed, showMiss, allowPartial); }
     let rows = _allFormsStudents;
     if (!rows) {
         _frontPageMessage('Loading classes...');
         rows = await _loadAllFormsStudents();
         const box = document.getElementById('classEntryBox');
-        if (!sel || sel.value || !rows) return; // a class was chosen meanwhile
+        if (!sel || sel.value || !rows) return 'no-data'; // a class was chosen meanwhile
         _frontPageMessage();
-        if (!box || (box.value || '').trim() !== String(typed || '').trim()) return;
+        if (!box || (box.value || '').trim() !== String(typed || '').trim()) return 'no-data';
     }
-    if (!sel || sel.value) return;
+    if (!sel || sel.value) return 'no-data';
     _resultsStudentData = rows;
-    _frontPageSearch(typed, showMiss);
+    return _frontPageSearch(typed, showMiss, allowPartial);
 }
 
 async function onResultsClassOrSchoolChange() {
@@ -6639,9 +6667,9 @@ function _sameFullName(a, b) {
 }
 
 // Find the student whose complete number, or complete name, was typed.
-function _frontPageLookup(typed) {
+function _frontPageLookup(typed, allowPartial) {
     const term = (typed || '').trim();
-    if (!term) return { exam: [], name: [], partial: 0 };
+    if (!term) return { exam: [], name: [], namePart: [], partial: 0 };
     const lower = term.toLowerCase();
 
     // Exam number: nothing is shown until its last digit has been typed.
@@ -6658,6 +6686,26 @@ function _frontPageLookup(typed) {
     // Name: nothing is shown until its last letter has been typed.
     const name = _resultsStudentData.filter(s => _sameFullName(s["STUDENT'S NAME"], term));
 
+    // SURGICAL FIX: a name may also be typed only in part (a surname, a first
+    // name, or one word short). Every word typed has to begin a word of the
+    // stored name, in any order, and each typed word needs 2 letters. The list
+    // already holds DAY and ODL students together, so a name of either section
+    // is found here. Only text with letters is matched, never an exam number.
+    let namePart = [];
+    if (allowPartial && !/[0-9]/.test(term) && term.indexOf('/') < 0) {
+        const typedWords = _nameWords(term);
+        const usable = typedWords.length > 0 && typedWords.every(function (w) { return w.length >= 2; });
+        if (usable) {
+            namePart = _resultsStudentData.filter(function (s) {
+                const words = _nameWords(s["STUDENT'S NAME"]);
+                if (!words.length) return false;
+                return typedWords.every(function (t) {
+                    return words.some(function (w) { return w.indexOf(t) === 0; });
+                });
+            });
+        }
+    }
+
     let partial = 0;
     const typedName = _nameKey(term);
     _resultsStudentData.forEach(function (s) {
@@ -6665,7 +6713,7 @@ function _frontPageLookup(typed) {
         const e = (s["Exam Number"] || '').trim().toLowerCase();
         if ((typedName && n.indexOf(typedName) >= 0) || e.indexOf(lower) >= 0) partial++;
     });
-    return { exam: exam, name: name, partial: partial };
+    return { exam: exam, name: name, namePart: namePart, partial: partial };
 }
 
 // The front page shows one student at a time: the name is written in the single
@@ -6727,38 +6775,42 @@ function _setFrontPageMatch(student) {
 }
 
 // Look the typed text up and show the result. showMiss decides whether a miss
-// is explained (it is explained on Enter, not on every keystroke).
-function _frontPageSearch(typed, showMiss) {
+// is explained (it is explained on Enter, not on every keystroke). allowPartial
+// lets a name that is typed only in part find its student (on Enter).
+// Returns 'match', 'multi', 'miss', 'no-data' or 'empty'.
+function _frontPageSearch(typed, showMiss, allowPartial) {
     const term = (typed || '').trim();
     if (!term) {
         _frontPageClearMatch();
         _frontPageMessage();
-        return;
+        return 'empty';
     }
     if (_resultsStudentData.length === 0) {
         _frontPageClearMatch();
         if (showMiss) showFrontPagePopup('Type the class first (1-4 or Form 1-Form 4), then the exam number.');
-        return;
+        return 'no-data';
     }
 
-    const found = _frontPageLookup(term);
-    const candidates = found.exam.length ? found.exam : found.name;
+    const found = _frontPageLookup(term, allowPartial);
+    let candidates = found.exam.length ? found.exam : found.name;
+    // No complete name yet: on Enter a partly typed name is accepted too.
+    if (candidates.length === 0 && allowPartial && found.namePart) candidates = found.namePart;
 
     if (candidates.length === 1) {
         _setFrontPageMatch(candidates[0]);
-        return;
+        return 'match';
     }
     if (candidates.length > 1) {
         _frontPageClearMatch();
         if (showMiss) {
             const chosenForm = document.getElementById('selectedForm').value;
             if (chosenForm) {
-                showFrontPagePopup('More than one student matches. Type the whole exam number.');
+                showFrontPagePopup('More than one student matches. Type the full name or the exam number.');
             } else {
                 showFrontPagePopup('That name or number is in more than one class. Type the class first (1-4).');
             }
         }
-        return;
+        return 'multi';
     }
 
     // Nothing complete yet: no name is shown and nothing is printed outside the
@@ -6772,6 +6824,7 @@ function _frontPageSearch(typed, showMiss) {
             showFrontPagePopup('No matching student in ' + (_formLabel(form) || 'this class') + '.');
         }
     }
+    return 'miss';
 }
 
 function renderResultsStudentList() {
