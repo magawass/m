@@ -490,7 +490,7 @@ function saveScoresAsExcel() {
     const formDisplay = form.toUpperCase().replace('FORM', 'Form ');
     const term = currentConfig ? currentConfig.term : '';
     const year = currentConfig ? (currentConfig.year || '2025') : '2025';
-    const filename = `Magawa_Secondary_${formDisplay}_${subject}_Term${term}_${year}`;
+    const filename = `Namitete_Secondary_${formDisplay}_${subject}_Term${term}_${year}`;
     
     try {
         // Build data array programmatically from currentClassData
@@ -2275,19 +2275,14 @@ html.uploadsFingerScroll #uploadsPage {
     <img src="https://raw.githubusercontent.com/magawass/m/main/logo.png"   alt="Secondary School Logo" class="logo">
   <h1 style="text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);"><p style="font-size:28px;">MAGAWA SECONDARY SCHOOL</p></h1>
     <h2>EXAM PORTAL</h2>
-    <label for="classEntryBox">Lembani kalasi/Enter Form</label>
-    <!-- SURGICAL FIX: the class is chosen by typing in a text box (1-4, F1-F4 or
-         Form 1-Form 4). Typing the admin password in the same box and pressing
-         Enter logs into the admin page. The old dropdown is kept hidden only so
-         every existing class lookup keeps working unchanged. -->
-    <select id="selectedForm" style="display:none;" onchange="onResultsClassOrSchoolChange()">
+    <label for="selectedForm">Select Form / Sankhani Kalasi</label>
+    <select id="selectedForm" style="font-size:16px;" onchange="onResultsClassOrSchoolChange()">
       <option value="">-- Select Class --</option>
       <option value="form1">Form 1</option>
       <option value="form2">Form 2</option>
       <option value="form3">Form 3</option>
       <option value="form4">Form 4</option>
     </select>
-    <input type="text" id="classEntryBox" placeholder="Type class" aria-label="Select class" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" oninput="onClassEntryInput()" onkeydown="onClassEntryKeydown(event)" style="font-size:16px;height:45px;">
     <!-- Front page: the school selector is no longer shown. The student's section
          (DAY or ODL) is detected automatically from the exam number entered. -->
     <label for="resultsSchoolSelect" style="display:none;">Select School / Sankhani Sukulu</label>
@@ -2306,8 +2301,11 @@ html.uploadsFingerScroll #uploadsPage {
     <input type="hidden" id="studentNumberInput" value="">
     <input type="hidden" id="passwordInput" value="">
 
-    <!-- SURGICAL FIX: the ADMIN button is gone; the admin password is typed into
-         the class text box above, so the front page has no admin button. -->
+    <!-- SURGICAL FIX: Front page buttons stacked for mobile visibility -->
+    <div style="display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; margin-top: 20px; max-width: 400px; margin-left: auto; margin-right: auto; width: 100%;">
+        <button onclick="openAdminLogin()" style="width: 100%; max-width: 400px;">ADMIN</button>
+    </div>
+
     <p style="font-size:11px; margin-top: 15px; color: #7f8c8d;">Designed by CHIKUMBUTSO LUBAINI-099 40 39 325. All rights reserved.</p>
 
     <!-- Front Page Popup (only visible inside #initialPage) -->
@@ -2454,10 +2452,6 @@ src="https://raw.githubusercontent.com/magawass/m/main/logo.png" class="logo" al
     <input type="text" id="adminPassword" placeholder="" style="-webkit-text-security:disc;text-security:disc;font-size:16px;" oninput="document.getElementById('adminLoginError').style.display='none'">
     <div id="adminLoginError" style="color:#e74c3c; font-size:0.9em; display:none; margin-top:8px;"></div>
     <button id="adminLoginBtn" onclick="verifyAdmin()">Login</button>
-    <!-- SURGICAL FIX: re-access setup entry box. Hidden until it is unhidden in
-         File Uploads > Set-Up. Enter the setup password and press Enter. -->
-    <input type="text" id="adminSetupPw" aria-label="Re-access setup password" placeholder="Re-access setup (hidden)" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" disabled onkeydown="if(event.key==='Enter'||event.keyCode===13){event.preventDefault();adminSetupEntry();}" style="display:none;margin-top:10px;-webkit-text-security:disc;text-security:disc;font-size:16px;padding:12px;text-align:center;opacity:0.55;background:#eceff1;cursor:not-allowed;">
-    <div id="adminSetupStatus" style="color:#e74c3c; font-size:0.9em; display:none; margin-top:8px;"></div>
     <button id="setupWizardBtn" onclick="openSetupWizard()" style="background:#e67e22; margin-top:10px;">First-Time Setup</button>
     <button id="reaccessSetupBtn" onclick="openSetupAuth()" style="background:#e74c3c; margin-top:10px; display:none;">Re-access Setup</button>
     <button onclick="backToInitialPage()">Back</button>
@@ -2469,9 +2463,8 @@ src="https://raw.githubusercontent.com/magawass/m/main/logo.png" class="logo" al
     <div style="display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; max-width: 400px; margin: 0 auto;">
         <button onclick="setActiveSection('DAY'); goToPage('adminHomePage')" style="width: 100%;">DAY</button>
         <button onclick="setActiveSection('ODL'); goToPage('adminHomePage')" style="width: 100%;">ODL</button>
-        <button id="sectionReaccessSetupBtn" onclick="openSetupAuth()" style="background:#e74c3c; width:100%; margin-top:10px; display:none;">Re-access Set-Up</button>
     </div>
-    <button onclick="backToInitialPage()" style="max-width: 400px;">Back</button>
+    <button onclick="backToInitialPage()" style="max-width: 400px;">Logout</button>
 </div>
 
 <!-- SURGICAL FIX: Admin Home Page - stacked buttons for mobile visibility -->
@@ -2864,12 +2857,6 @@ src="https://raw.githubusercontent.com/magawass/m/main/logo.png" class="logo" al
 <button onclick="toggleOdlPasswordAccess()" id="odlPasswordAccessBtn">Toggle ODL Password Access</button>
 <p id="odlPasswordAccessStatus" style="font-size:11px; color:#2ecc71;"></p>
 <button onclick="savePasswordAccess()" style="background:#28a745;">Save Password Settings</button>
-
-<div style="margin-top:14px; display:flex; align-items:center; justify-content:center; gap:10px;">
-    <input type="checkbox" id="adminSetupEntryCheckbox" onchange="toggleAdminSetupEntry()" style="width:20px; height:20px; margin:0;">
-    <label for="adminSetupEntryCheckbox" style="margin:0; font-weight:bold;">Unhide Re-access Setup Box on Admin Page</label>
-</div>
-<p id="adminSetupEntryStatus" style="font-size:11px; color:#e74c3c;"></p>
 
 <div id="setupPasswordGenSection" style="display:block;">
 <hr style="margin: 20px 0; border: 1px solid #ccc;">
@@ -4231,8 +4218,6 @@ async function initializeConfig(token) {
         var reaccessBtn = document.getElementById('reaccessSetupBtn');
         if (reaccessBtn && _setupDoneOnce) reaccessBtn.style.display = 'none';
     }
-    // SURGICAL FIX: admin page setup box stays disabled unless enabled in File Uploads > Set-Up
-    applyAdminSetupBoxState();
 }
 
 // ============================================================
@@ -4475,7 +4460,6 @@ async function handleSaveConfig() {
         stampDate: currentConfig.stampDate || '',
         stampEnabled: document.getElementById('stampToggleCheckbox').checked,
         uploadToggles: currentConfig.uploadToggles || {},
-        adminSetupEntryEnabled: currentConfig.adminSetupEntryEnabled === true,
         hideReaccessSetup: currentConfig.hideReaccessSetup || false
     };
 
@@ -5060,15 +5044,6 @@ async function saveSetupToGitHub() {
     }
 }
 
-function updateReaccessSetupButtons() {
-    var hidden = !!(currentConfig && currentConfig.hideReaccessSetup);
-    var visible = !!_setupDoneOnce && !hidden;
-    var loginBtn = document.getElementById('reaccessSetupBtn');
-    var sectionBtn = document.getElementById('sectionReaccessSetupBtn');
-    if (loginBtn) loginBtn.style.display = visible ? 'block' : 'none';
-    if (sectionBtn) sectionBtn.style.display = visible ? 'block' : 'none';
-}
-
 async function openAdminLogin() {
     // Check GitHub to see if encrypted token exists — persistent across all devices
     if (!_setupDoneOnce) {
@@ -5078,7 +5053,11 @@ async function openAdminLogin() {
     var setupBtn = document.getElementById('setupWizardBtn');
     var reaccessBtn = document.getElementById('reaccessSetupBtn');
     if (setupBtn) setupBtn.style.display = _setupDoneOnce ? 'none' : 'block';
-    updateReaccessSetupButtons();
+    if (reaccessBtn) {
+        // Respect saved toggle state from config, default to visible if setup done
+        var hidden = currentConfig && currentConfig.hideReaccessSetup;
+        reaccessBtn.style.display = (_setupDoneOnce && !hidden) ? 'block' : 'none';
+    }
     goToPage('adminLoginPage');
 }
 
@@ -5135,7 +5114,6 @@ async function verifyAdmin() {
 
         // Step 6: Load config and enter admin dashboard
         await initializeConfig(token);
-        updateReaccessSetupButtons();
         goToPage('sectionSelectorPage');
 
     } catch (e) {
@@ -5159,172 +5137,6 @@ async function verifyAdmin() {
         if (setupBtn) setupBtn.style.display = _setupDoneOnce ? 'none' : 'block';
         if (reaccessBtn) reaccessBtn.style.display = _setupDoneOnce ? 'block' : 'none';
     }
-}
-
-// --- SURGICAL FIX: FRONT PAGE CLASS TEXT BOX ---
-// The class is typed in a text box. Typing the admin password in that same box
-// and pressing Enter hands it to the existing admin login routine.
-function normalizeClassEntry(raw) {
-    var t = (raw || '').trim().toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ');
-    if (!t) return '';
-    var m = t.match(/^(?:form|f)? ?([1-4])$/);
-    return m ? 'form' + m[1] : '';
-}
-
-function onClassEntryInput() {
-    var box = document.getElementById('classEntryBox');
-    var sel = document.getElementById('selectedForm');
-    if (!box || !sel) return;
-    var code = normalizeClassEntry(box.value);
-    if (code) {
-        if (sel.value !== code) {
-            sel.value = code;
-            onResultsClassOrSchoolChange();
-        }
-    } else if (sel.value) {
-        sel.value = '';
-        onResultsClassOrSchoolChange();
-    }
-}
-
-function onClassEntryKeydown(event) {
-    if (!(event.key === 'Enter' || event.keyCode === 13)) return;
-    event.preventDefault();
-    var box = document.getElementById('classEntryBox');
-    var sel = document.getElementById('selectedForm');
-    if (!box || !sel) return;
-    var raw = (box.value || '').trim();
-    if (!raw) return;
-
-    var code = normalizeClassEntry(raw);
-    if (code) {
-        if (sel.value !== code) sel.value = code;
-        onResultsClassOrSchoolChange();
-        return;
-    }
-
-    // Looks like a class was meant: say so instead of trying a password.
-    if (/^[1-4]$/.test(raw) || /^(forms?|f)\b/i.test(raw)) {
-        showFrontPagePopup('Class not found. Type 1-4 or Form 1-Form 4.');
-        return;
-    }
-
-    // Anything else is treated as the admin password.
-    frontPageAdminLogin();
-}
-
-function frontPageAdminLogin() {
-    var box = document.getElementById('classEntryBox');
-    var field = document.getElementById('adminPassword');
-    if (!box || !field) return;
-
-    var pw = (box.value || '').trim();
-    if (!pw) {
-        showFrontPagePopup('Please enter your password.');
-        return;
-    }
-
-    var errEl = document.getElementById('adminLoginError');
-    if (errEl) { errEl.textContent = ''; errEl.style.display = 'none'; }
-
-    // Hand the password to the existing admin login routine unchanged.
-    field.value = pw;
-    box.value = '';
-
-    return verifyAdmin().then(function() {
-        if (!_isLoggedIn) {
-            // Stay on the front page: report the failure without leaving a
-            // student stuck on the admin card.
-            var msg = (errEl && errEl.textContent) ? errEl.textContent : 'Incorrect password.';
-            field.value = '';
-            if (errEl) { errEl.textContent = ''; errEl.style.display = 'none'; }
-            showFrontPagePopup(msg);
-        }
-    });
-}
-
-// --- SURGICAL FIX: ADMIN PAGE RE-ACCESS SETUP ENTRY BOX ---
-function _adminSetupMessage(msg) {
-    var el = document.getElementById('adminSetupStatus');
-    if (!el) return;
-    if (msg) {
-        el.textContent = msg;
-        el.style.display = 'block';
-    } else {
-        el.textContent = '';
-        el.style.display = 'none';
-    }
-}
-
-async function adminSetupEntry() {
-    var box = document.getElementById('adminSetupPw');
-    if (!box || box.disabled || box.style.display === 'none') return;
-
-    var pw = (box.value || '').trim();
-    if (!pw) {
-        _adminSetupMessage('Please enter the setup password.');
-        return;
-    }
-
-    if (!currentConfig) {
-        await initializeConfig(null);
-    }
-
-    var expected = currentConfig ? currentConfig.setupPassword : null;
-    if (!expected) {
-        box.value = '';
-        _adminSetupMessage('No setup password is configured yet. Use First-Time Setup.');
-        return;
-    }
-
-    if (pw !== expected) {
-        box.value = '';
-        _adminSetupMessage('Incorrect setup password.');
-        return;
-    }
-
-    box.value = '';
-    _adminSetupMessage('');
-    openSetupWizard();
-}
-
-function applyAdminSetupBoxState() {
-    var enabled = !!(currentConfig && currentConfig.adminSetupEntryEnabled === true);
-
-    var box = document.getElementById('adminSetupPw');
-    if (box) {
-        // Hidden by default; only the File Uploads > Set-Up switch unhides it.
-        box.style.display = enabled ? 'block' : 'none';
-        box.disabled = !enabled;
-        if (!enabled) box.value = '';
-        box.placeholder = enabled ? 'Re-access setup password' : 'Re-access setup (hidden)';
-        box.style.opacity = enabled ? '1' : '0.55';
-        box.style.background = enabled ? '' : '#eceff1';
-        box.style.cursor = enabled ? 'text' : 'not-allowed';
-        if (!enabled) _adminSetupMessage('');
-    }
-
-    var cb = document.getElementById('adminSetupEntryCheckbox');
-    if (cb) cb.checked = enabled;
-
-    var status = document.getElementById('adminSetupEntryStatus');
-    if (status) {
-        status.textContent = enabled
-            ? 'Re-access setup box is UNHIDDEN on the admin page.'
-            : 'Re-access setup box is HIDDEN on the admin page.';
-        status.style.color = enabled ? '#2ecc71' : '#e74c3c';
-    }
-}
-
-function toggleAdminSetupEntry() {
-    var cb = document.getElementById('adminSetupEntryCheckbox');
-    if (!currentConfig) {
-        if (cb) cb.checked = false;
-        alert('Configuration not loaded. Please enter Authorization Code.');
-        return;
-    }
-    currentConfig.adminSetupEntryEnabled = !!(cb && cb.checked);
-    applyAdminSetupBoxState();
 }
 
 function openAdminHome() {
@@ -5482,8 +5294,11 @@ function showSetUpWindow() {
             // Inverted: unchecked = visible, checked = hidden
             cb.checked = !!(currentConfig && currentConfig.hideReaccessSetup);
             cb.onchange = function() {
-                if (currentConfig) currentConfig.hideReaccessSetup = cb.checked;
-                updateReaccessSetupButtons();
+                var reaccessBtn = document.getElementById('reaccessSetupBtn');
+                if (reaccessBtn && _setupDoneOnce) {
+                    // When unchecked (cb.checked=false) → visible; when checked (cb.checked=true) → hidden
+                    reaccessBtn.style.display = cb.checked ? 'none' : 'block';
+                }
             };
         } else if (item.special === 'voiceEntry') {
             // Inverted: unchecked = visible (START button shown), checked = hidden (START button hidden)
@@ -10296,8 +10111,7 @@ async function saveGradeRanges(form) {
             odlPasswordEnabled: currentConfig.odlPasswordEnabled !== undefined ? currentConfig.odlPasswordEnabled : (currentConfig.passwordEnabled !== false),
             sneColumnVisible: currentConfig.sneColumnVisible,
             setupPassword: currentConfig.setupPassword || null,
-            studentPasswords: currentConfig.studentPasswords || {},
-            adminSetupEntryEnabled: currentConfig.adminSetupEntryEnabled === true
+            studentPasswords: currentConfig.studentPasswords || {}
         };
 
         const jsonContent = JSON.stringify(saveConfig, null, 2);
@@ -10342,8 +10156,7 @@ async function instantSaveGradeConfigToGitHub() {
             odlPasswordEnabled: currentConfig.odlPasswordEnabled !== undefined ? currentConfig.odlPasswordEnabled : (currentConfig.passwordEnabled !== false),
             sneColumnVisible: currentConfig.sneColumnVisible,
             setupPassword: currentConfig.setupPassword || null,
-            studentPasswords: currentConfig.studentPasswords || {},
-            adminSetupEntryEnabled: currentConfig.adminSetupEntryEnabled === true
+            studentPasswords: currentConfig.studentPasswords || {}
         };
 
         const jsonContent = JSON.stringify(saveConfig, null, 2);
@@ -11655,3 +11468,4 @@ document.getElementById('archivedReportsViewBtn').addEventListener('click', sear
 
 </body>
 </html>
+
