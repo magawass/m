@@ -214,7 +214,7 @@
       "Social/Life": false
     }
   },
-  "dayPasswordEnabled": false,
+  "dayPasswordEnabled": true,
   "odlPasswordEnabled": false,
   "sneColumnVisible": false,
   "sexColumnVisible": true,
