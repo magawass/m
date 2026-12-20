@@ -1053,6 +1053,6 @@
     "pasteGrades": false
   },
   "adminSetupEntryEnabled": true,
-  "hideReaccessSetup": true,
+  "hideReaccessSetup": false,
   "hideVoiceEntry": false
 }
