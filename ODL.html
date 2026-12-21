@@ -7917,81 +7917,121 @@ async function saveClassListAsPdf() {
         return;
     }
 
-    var pageEl = document.getElementById('classListPage');
-    var tbody = table.tBodies[0];
-    var allRows = tbody ? Array.prototype.slice.call(tbody.rows) : [];
-
-    // The capture class hides the selector and the buttons, and widens the card
-    // for the file only. Screen layout is put back afterwards.
-    function restoreSheet() {
-        allRows.forEach(function (row) { row.style.display = ''; });
-        pageEl.classList.remove('_pdfCapture');
-    }
-
     showLoading();
-    updateLoadingPercent(5);
-    pageEl.classList.add('_pdfCapture');
+    updateLoadingPercent(10);
 
     try {
         var JsPDF = (window.jspdf && window.jspdf.jsPDF) ? window.jspdf.jsPDF : window.jsPDF;
         var pdf = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
         var pageW = 210, pageH = 297, margin = 10;
         var usableW = pageW - margin * 2;
-        var usableH = pageH - margin * 2;
+        var bottomY = pageH - margin;
 
-        // Tallest the sheet may be and still fit one A4 page, in page pixels.
-        var elementW = pageEl.getBoundingClientRect().width;
-        // A little slack, so a slightly taller render can never spill past the margin.
-        var maxH = (usableH / usableW) * elementW * 0.985;
+        // The sheet is typed straight into the file, column by column, so the
+        // saved list looks the same on a phone, a tablet and a desktop and no
+        // column can ever be cropped by the screen it was made on.
+        var heads = Array.prototype.slice.call(table.tHead.rows[0].cells);
+        var headNames = heads.map(function (c) { return (c.textContent || '').trim(); });
+        var widths = heads.map(function (c) { return c.getBoundingClientRect().width || 1; });
+        var totalW = 0;
+        widths.forEach(function (w) { totalW += w; });
+        if (!totalW) totalW = 1;
+        var colW = widths.map(function (w) { return usableW * (w / totalW); });
 
-        // Split the list into pages by the real rendered height of each row, so
-        // a row is never cut in half and a wrapped name cannot break a page.
-        // Each page is measured from a clean sheet: the rows already placed on
-        // the previous page are hidden again before the next one is filled.
-        allRows.forEach(function (row) { row.style.display = 'none'; });
-        var pages = [], current = [];
-        for (var i = 0; i < allRows.length; i++) {
-            allRows[i].style.display = '';
-            if (pageEl.getBoundingClientRect().height > maxH && current.length > 0) {
-                allRows[i].style.display = 'none';
-                pages.push(current);
-                current.forEach(function (row) { row.style.display = 'none'; });
-                current = [];
-                allRows[i].style.display = '';
+        var titleEl = document.getElementById('classListTitle');
+        var titleText = (titleEl && titleEl.textContent.trim()) || ('CLASS LIST - ' + _classListFormLabel(form));
+
+        var body = Array.prototype.slice.call(table.tBodies[0].rows).map(function (tr) {
+            return Array.prototype.slice.call(tr.cells).map(function (td) {
+                return (td.textContent || '').replace(/\s+/g, ' ').trim();
+            });
+        });
+
+        var padX = 1.4, lineH = 4.0, minRowH = 5.6, headH = 6.2;
+
+        function drawTitle(y) {
+            pdf.setFont('helvetica', 'bold');
+            pdf.setFontSize(12);
+            pdf.setTextColor(44, 62, 80);
+            pdf.text(titleText, pageW / 2, y + 4.2, { align: 'center', maxWidth: usableW });
+            return y + 8.5;
+        }
+
+        function drawHead(y) {
+            var x = margin;
+            pdf.setFont('helvetica', 'bold');
+            pdf.setFontSize(9);
+            pdf.setDrawColor(0, 0, 0);
+            pdf.setLineWidth(0.2);
+            for (var i = 0; i < headNames.length; i++) {
+                pdf.setFillColor(236, 240, 241);
+                pdf.rect(x, y, colW[i], headH, 'FD');
+                pdf.setTextColor(44, 62, 80);
+                var left = (i === 0 || i === 1);
+                pdf.text(headNames[i], left ? x + padX : x + colW[i] / 2, y + headH / 2 + 1.1,
+                    left ? { align: 'left' } : { align: 'center' });
+                x += colW[i];
             }
-            current.push(allRows[i]);
-        }
-        if (current.length > 0) pages.push(current);
-        if (pages.length === 0) pages.push([]);
-
-        for (var p = 0; p < pages.length; p++) {
-            updateLoadingPercent(10 + Math.round((p / pages.length) * 80));
-            var shown = pages[p];
-            allRows.forEach(function (row) {
-                row.style.display = shown.indexOf(row) === -1 ? 'none' : '';
-            });
-            var canvas = await html2canvas(pageEl, {
-                scale: 2,
-                allowTaint: true,
-                useCORS: true,
-                backgroundColor: '#ffffff',
-                // Same viewport as the screen, so the saved page matches what was measured.
-                windowWidth: window.innerWidth,
-                windowHeight: Math.max(window.innerHeight, 900),
-                scrollX: 0,
-                scrollY: 0
-            });
-            if (p > 0) pdf.addPage();
-            var imgH = canvas.height * (usableW / canvas.width);
-            pdf.addImage(canvas.toDataURL('image/png'), 'PNG', margin, margin, usableW, imgH);
+            return y + headH;
         }
 
-        restoreSheet();
-        pdf.save('Class List - ' + _classListFormLabel(form) + '.pdf');
+        function startPage(isFirst) {
+            if (!isFirst) pdf.addPage();
+            var y = margin;
+            y = drawTitle(y);
+            return drawHead(y);
+        }
+
+        var y = startPage(true);
+
+        for (var r = 0; r < body.length; r++) {
+            var cells = body[r];
+            pdf.setFont('helvetica', 'normal');
+            pdf.setFontSize(9);
+
+            // A long name wraps inside its own column instead of being cut.
+            var nameLines = pdf.splitTextToSize(cells[1] || '', Math.max(4, colW[1] - padX * 2));
+            if (!nameLines.length) nameLines = [''];
+            var rowH = Math.max(minRowH, nameLines.length * lineH + 1.6);
+
+            if (y + rowH > bottomY) {
+                y = startPage(false);
+                pdf.setFont('helvetica', 'normal');
+                pdf.setFontSize(9);
+            }
+
+            var x = margin;
+            pdf.setDrawColor(0, 0, 0);
+            pdf.setLineWidth(0.2);
+            for (var c = 0; c < colW.length; c++) {
+                pdf.rect(x, y, colW[c], rowH, 'S');
+                var value = cells[c] == null ? '' : String(cells[c]);
+                var isLeft = (c === 0 || c === 1);
+                pdf.setTextColor(0, 0, 0);
+                if (c === 1) {
+                    var block = nameLines.length * lineH;
+                    for (var li = 0; li < nameLines.length; li++) {
+                        pdf.text(nameLines[li], x + padX,
+                            y + rowH / 2 - block / 2 + 3.0 + li * lineH,
+                            { align: 'left', maxWidth: colW[1] - padX * 2 });
+                    }
+                } else if (isLeft) {
+                    pdf.text(value, x + padX, y + rowH / 2 + 1.1,
+                        { align: 'left', maxWidth: colW[c] - padX * 2 });
+                } else {
+                    pdf.text(value, x + colW[c] / 2, y + rowH / 2 + 1.1,
+                        { align: 'center', maxWidth: colW[c] - padX * 2 });
+                }
+                x += colW[c];
+            }
+            y += rowH;
+            if (r % 25 === 0) updateLoadingPercent(10 + Math.round((r / Math.max(1, body.length)) * 80));
+        }
+
         updateLoadingPercent(100);
+        pdf.save('Class List - ' + _classListFormLabel(form) + '.pdf');
         hideLoading();
     } catch (err) {
-        restoreSheet();
         console.error('Class list PDF error:', err);
         alert('Failed to generate PDF.');
         hideLoading();
