@@ -2289,6 +2289,148 @@ html.uploadsFingerScroll #uploadsPage {
         background: transparent !important;
     }
 }
+
+    /* === CLASS LIST sheet (admin home -> CLASS LIST) ===
+       Everything below is scoped to the new page and its table only. */
+    #classListTable {
+        border-collapse: collapse;
+        table-layout: fixed;
+        width: 528px;
+        max-width: none;
+        margin: 0 auto;
+        /* Same table font as the Mark/Grade sheets. */
+        font-size: 0.7em;
+    }
+    #classListTable th,
+    #classListTable td {
+        border: 1px solid #000;
+        padding: 4px 3px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    #classListTable th {
+        background: #ecf0f1;
+        color: #2c3e50;
+        font-weight: 700;
+        text-align: center;
+    }
+    #classListTable td { text-align: center; }
+    /* Exam No: wide enough for a whole exam number (e.g. J8047/001) */
+    #classListTable .clColExam { width: 100px; }
+    /* Name: wide enough for 25 letters of a student's name */
+    #classListTable .clColName { width: 200px; }
+    #classListTable .clColSex { width: 60px; }
+    /* Score columns 1-4: only as wide as a 3-digit score needs */
+    #classListTable .clColScore { width: 42px; }
+    #classListTable td.clExamNo { text-align: left; }
+    #classListTable td.clStudentName { text-align: left; white-space: normal; word-wrap: break-word; }
+    #classListPage .classListActions {
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+        flex-wrap: wrap;
+    }
+    /* Class List only: no horizontal bar anywhere; the sheet is pushed with a
+       finger instead. Page sizes and card dimensions are unchanged. */
+    html.classListFingerScroll,
+    html.classListFingerScroll body {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+    }
+    html.classListFingerScroll::-webkit-scrollbar,
+    html.classListFingerScroll body::-webkit-scrollbar {
+        display: none;
+        width: 0;
+        height: 0;
+    }
+    html.classListFingerScroll #classListPage {
+        /* Both directions are handled by the finger-drag script. */
+        touch-action: none;
+    }
+    #classListPage #classListTableWrapper {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+    }
+    #classListPage #classListTableWrapper::-webkit-scrollbar {
+        display: none;
+        width: 0;
+        height: 0;
+    }
+    /* Save as PDF: the class selector and the buttons stay out of the file. */
+    #classListPage._pdfCapture { box-shadow: none !important; }
+    #classListPage._pdfCapture > h2,
+    #classListPage._pdfCapture > button,
+    #classListPage._pdfCapture > label,
+    #classListPage._pdfCapture > select,
+    #classListPage._pdfCapture .classListActions {
+        display: none !important;
+        visibility: hidden !important;
+    }
+    #classListPage._pdfCapture #classListTableWrapper {
+        overflow: visible !important;
+        width: auto !important;
+        margin-top: 0 !important;
+    }
+    /* Print: same rule, so no button ever reaches the paper. */
+    @media print {
+        #classListPage .classListActions,
+        #classListPage > button,
+        #classListPage > label,
+        #classListPage > select,
+        #classListPage > h2 {
+            display: none !important;
+            visibility: hidden !important;
+        }
+        #classListPage,
+        #classListPage #classListSheet,
+        #classListPage #classListTitle,
+        #classListPage #classListTableWrapper,
+        #classListPage #classListTableWrapper table,
+        #classListPage #classListTableWrapper thead,
+        #classListPage #classListTableWrapper tbody,
+        #classListPage #classListTableWrapper tr,
+        #classListPage #classListTableWrapper th,
+        #classListPage #classListTableWrapper td {
+            visibility: visible !important;
+        }
+        #classListPage {
+            width: 100% !important;
+            max-width: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            box-shadow: none !important;
+            border-radius: 0 !important;
+            background: #fff !important;
+        }
+        #classListPage #classListTableWrapper {
+            overflow: visible !important;
+            width: auto !important;
+            margin: 0 auto !important;
+        }
+        #classListPage #classListTitle {
+            display: block !important;
+            font-size: 12pt !important;
+            font-weight: 700 !important;
+            color: #000 !important;
+            margin: 0 0 6px 0 !important;
+        }
+        #classListTable {
+            table-layout: fixed !important;
+            width: 528px !important;
+            max-width: none !important;
+            margin: 0 auto !important;
+            font-size: 10pt !important;
+        }
+        #classListTable th,
+        #classListTable td {
+            border: 1px solid #000 !important;
+            padding: 4px 3px !important;
+            font-size: 10pt !important;
+        }
+        #classListTable thead { display: table-header-group !important; }
+        #classListTable tr { page-break-inside: avoid !important; }
+    }
 </style>
 </head>
 <body>
@@ -2513,12 +2655,12 @@ src="https://raw.githubusercontent.com/magawass/m/main/logo.png" class="logo" al
     <p style="font-size:0.85em; color:#27ae60; margin:10px 0 20px 0;">ACTIVE <span id="sectionIndicator" style="color:#2980b9;"></span></p>
     <div style="display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; max-width: 400px; margin: 0 auto;">
         <button onclick="openDataEntryAuth()" style="width: 100%;">DATA ENTRY</button>
+        <button onclick="openClassListPage()" style="width: 100%;">CLASS LIST</button>
         <button onclick="openUploadsAuth()" style="width: 100%;">FILE UPLOADS</button>
         <button onclick="openSheetsPage()" style="width: 100%;">PROGRESS, GRADE, DATA ANALYSIS SHEETS</button>
-        <button onclick="openSubjectEntryMonitor()" style="width: 100%;">Subject Score Entry Monitor Below</button>
        
         <select id="monitorClassSelect" onchange="openSubjectEntryMonitor()" style="width: 100%; max-width: 400px;">
-            <option value="">Collapsible</option>
+            <option value="">Subject Score Entry Monitor Below</option>
             <option value="form1">Form 1</option>
             <option value="form2">Form 2</option>
             <option value="form3">Form 3</option>
@@ -2536,6 +2678,31 @@ src="https://raw.githubusercontent.com/magawass/m/main/logo.png" class="logo" al
     </div>
 </div>
 
+
+<!-- CLASS LIST: pick a class, then the list is shown below the selector. -->
+<div id="classListPage" class="page">
+    <h2>Class List</h2>
+    <button onclick="openAdminHome()" style="position: absolute; top: 10px; left: 10px; width: auto; padding: 5px 10px; max-width: none !important; margin: 0;">Back</button>
+
+    <label for="classListClassSelect">Select Class</label>
+    <select id="classListClassSelect" onchange="displayClassList()">
+        <option value="">-- Select Class --</option>
+        <option value="form1">Form 1</option>
+        <option value="form2">Form 2</option>
+        <option value="form3">Form 3</option>
+        <option value="form4">Form 4</option>
+    </select>
+
+    <div class="classListActions">
+        <button onclick="saveClassListAsPdf()" class="small-btn" style="background: #28a745; margin: 5px;">Save as PDF</button>
+        <button onclick="printClassList()" class="small-btn" style="max-width: 150px; margin: 5px;">Print</button>
+    </div>
+
+    <div id="classListSheet">
+        <h3 id="classListTitle" style="display: none; font-size: 0.95em; color: #2c3e50; margin: 12px 0 6px 0;"></h3>
+        <div id="classListTableWrapper" class="table-wrapper" style="text-align: center;"></div>
+    </div>
+</div>
 
 <div id="archivedReportsViewPage" class="page">
     <h2>Archived Reports View</h2>
@@ -7633,6 +7800,201 @@ async function displayScoreSheet() {
     wrapper.innerHTML = html;
 }
 
+// === CLASS LIST: read-only class sheet (Exam No, Name, Sex, scores 1-4) ===
+function openClassListPage() {
+    goToPage('classListPage');
+    document.getElementById('classListClassSelect').value = '';
+    document.getElementById('classListTableWrapper').innerHTML = '';
+    var title = document.getElementById('classListTitle');
+    title.textContent = '';
+    title.style.display = 'none';
+}
+
+function _classListFormLabel(form) {
+    return form.toUpperCase().replace('FORM', 'Form ');
+}
+
+async function displayClassList() {
+    var form = document.getElementById('classListClassSelect').value;
+    var wrapper = document.getElementById('classListTableWrapper');
+    var title = document.getElementById('classListTitle');
+    wrapper.innerHTML = '';
+    title.textContent = '';
+    title.style.display = 'none';
+    if (!form) return;
+
+    var data = [];
+    try {
+        data = (await fetchClassData(form)) || [];
+    } catch (e) {
+        data = [];
+    }
+
+    title.textContent = 'CLASS LIST - ' + _classListFormLabel(form);
+    title.style.display = 'block';
+
+    if (data.length === 0) {
+        wrapper.innerHTML = '<p>No data available.</p>';
+        return;
+    }
+
+    var html = '<table id="classListTable">' +
+        '<colgroup>' +
+        '<col class="clColExam"><col class="clColName"><col class="clColSex">' +
+        '<col class="clColScore"><col class="clColScore"><col class="clColScore"><col class="clColScore">' +
+        '</colgroup>' +
+        '<thead><tr>' +
+        '<th>Exam No</th>' +
+        '<th>Student\'s Name</th>' +
+        '<th>Sex</th>' +
+        '<th>1</th><th>2</th><th>3</th><th>4</th>' +
+        '</tr></thead><tbody>';
+
+    data.forEach(function (student) {
+        var examNo = student['Exam Number'] == null ? '' : String(student['Exam Number']);
+        var name = student["STUDENT'S NAME"] == null ? '' : String(student["STUDENT'S NAME"]);
+        var sex = student['Sex'] == null ? '' : String(student['Sex']);
+        html += '<tr>' +
+            '<td class="clExamNo">' + examNo + '</td>' +
+            '<td class="clStudentName">' + name + '</td>' +
+            '<td>' + sex + '</td>' +
+            '<td></td><td></td><td></td><td></td>' +
+            '</tr>';
+    });
+
+    html += '</tbody></table>';
+    wrapper.innerHTML = html;
+}
+
+function saveClassListAsPdf() {
+    var form = document.getElementById('classListClassSelect').value;
+    var table = document.getElementById('classListTable');
+    if (!form || !table) {
+        alert('Please select a class first.');
+        return;
+    }
+
+    var pageEl = document.getElementById('classListPage');
+    showLoading();
+    updateLoadingPercent(10);
+
+    // The capture class hides the class selector and all buttons.
+    pageEl.classList.add('_pdfCapture');
+
+    html2canvas(pageEl, {
+        scale: 2,
+        allowTaint: true,
+        useCORS: true,
+        backgroundColor: '#ffffff'
+    }).then(function (canvas) {
+        // Measure the title + header strip and one row before the capture class
+        // is taken off, so every page can repeat the headers cleanly.
+        var headPx = 0, rowPx = 60;
+        try {
+            var tEl = document.getElementById('classListTable');
+            var pageRect = pageEl.getBoundingClientRect();
+            if (tEl && tEl.tHead && tEl.tHead.rows[0]) {
+                headPx = Math.round((tEl.tHead.getBoundingClientRect().bottom - pageRect.top) * 2);
+            }
+            if (tEl && tEl.tBodies[0] && tEl.tBodies[0].rows[0]) {
+                rowPx = Math.max(1, Math.round(tEl.tBodies[0].rows[0].getBoundingClientRect().height * 2));
+            }
+        } catch (e) { headPx = 0; rowPx = 60; }
+        pageEl.classList.remove('_pdfCapture');
+
+        try {
+            var JsPDF = (window.jspdf && window.jspdf.jsPDF) ? window.jspdf.jsPDF : window.jsPDF;
+            var pdf = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+            var pageW = 210, pageH = 297, margin = 10;
+            var usableW = pageW - margin * 2;
+            var usableH = pageH - margin * 2;
+            var scale = usableW / canvas.width;
+            var fullH = canvas.height * scale;
+
+            if (fullH <= usableH) {
+                pdf.addImage(canvas.toDataURL('image/png'), 'PNG', margin, margin, usableW, fullH);
+            } else {
+                // Taller than one page: repeat the title and the bold headers on
+                // every page and break the list between rows, never through one.
+                var usablePx = usableH / scale;
+                var bodyPx = Math.max(1, canvas.height - headPx);
+                var totalRows = Math.max(1, Math.round(bodyPx / rowPx));
+                var perPage = Math.max(1, Math.floor((usablePx - headPx) / rowPx));
+                var done = 0;
+                while (done < totalRows) {
+                    var count = Math.min(perPage, totalRows - done);
+                    var bodyH = Math.min(count * rowPx, bodyPx - done * rowPx);
+                    var slice = document.createElement('canvas');
+                    slice.width = canvas.width;
+                    slice.height = headPx + bodyH;
+                    var ctx = slice.getContext('2d');
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(0, 0, slice.width, slice.height);
+                    if (headPx > 0) {
+                        ctx.drawImage(canvas, 0, 0, canvas.width, headPx, 0, 0, canvas.width, headPx);
+                    }
+                    ctx.drawImage(canvas, 0, headPx + done * rowPx, canvas.width, bodyH, 0, headPx, canvas.width, bodyH);
+                    if (done > 0) pdf.addPage();
+                    pdf.addImage(slice.toDataURL('image/png'), 'PNG', margin, margin, usableW, slice.height * scale);
+                    done += count;
+                }
+            }
+            pdf.save('Class List - ' + _classListFormLabel(form) + '.pdf');
+        } catch (err) {
+            console.error('Class list PDF error:', err);
+            alert('Failed to generate PDF.');
+        }
+        updateLoadingPercent(100);
+        hideLoading();
+    }).catch(function (error) {
+        pageEl.classList.remove('_pdfCapture');
+        console.error('Error generating PDF:', error);
+        alert('Failed to generate PDF.');
+        hideLoading();
+    });
+}
+
+function printClassList() {
+    var form = document.getElementById('classListClassSelect').value;
+    var table = document.getElementById('classListTable');
+    if (!form || !table) {
+        alert('Please select a class first.');
+        return;
+    }
+
+    var styleId = 'classListPrintStyle';
+    var existing = document.getElementById(styleId);
+    if (existing) existing.remove();
+
+    var style = document.createElement('style');
+    style.id = styleId;
+    // Everything is wrapped in @media print, so the screen is never touched.
+    style.innerHTML = [
+        '@media print {',
+        '@page { size: A4 portrait; margin: 10mm; }',
+        'html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }',
+        'body * { visibility: hidden !important; }',
+        '#classListPage { visibility: visible !important; position: absolute !important; left: 0 !important; top: 0 !important; width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; background: #fff !important; box-shadow: none !important; border-radius: 0 !important; }',
+        '#classListPage #classListSheet, #classListPage #classListTitle, #classListPage #classListTableWrapper, #classListPage #classListTableWrapper table, #classListPage #classListTableWrapper thead, #classListPage #classListTableWrapper tbody, #classListPage #classListTableWrapper tr, #classListPage #classListTableWrapper th, #classListPage #classListTableWrapper td { visibility: visible !important; }',
+        '#classListPage h2, #classListPage > button, #classListPage > label, #classListPage > select, #classListPage .classListActions { display: none !important; visibility: hidden !important; }',
+        '#classListPage #classListTableWrapper { overflow: visible !important; width: auto !important; margin: 0 auto !important; }',
+        '#classListPage #classListTitle { display: block !important; font-size: 12pt !important; font-weight: 700 !important; color: #000 !important; margin: 0 0 6px 0 !important; }',
+        '#classListPage #classListTable { table-layout: fixed !important; width: 528px !important; max-width: none !important; margin: 0 auto !important; font-size: 10pt !important; }',
+        '#classListPage #classListTable th, #classListPage #classListTable td { border: 1px solid #000 !important; padding: 4px 3px !important; font-size: 10pt !important; }',
+        '#classListPage #classListTable th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }',
+        '#classListPage #classListTable thead { display: table-header-group !important; }',
+        '#classListPage #classListTable tr { page-break-inside: avoid !important; }',
+        '}'
+    ].join('\n');
+    document.head.appendChild(style);
+
+    setTimeout(function () { window.print(); }, 150);
+    setTimeout(function () {
+        var s = document.getElementById(styleId);
+        if (s) s.remove();
+    }, 1000);
+}
+
 // --- Grade sheet cached data for sort toggle ---
 let _gradeSheetData = null; // { form, isUpperForm, studentsWithMetrics }
 
@@ -12114,6 +12476,89 @@ document.getElementById('archivedReportsViewBtn').addEventListener('click', sear
     document.addEventListener('mouseup', endMouseDrag, false);
     document.addEventListener('mouseleave', endMouseDrag, false);
     window.addEventListener('blur', endMouseDrag, false);
+})();
+
+// Class List only: no scrollbars; a finger anywhere on the screen pushes the
+// page up/down and the sheet left/right.
+(function () {
+    var root = document.documentElement;
+
+    function classListActive() {
+        var page = document.getElementById('classListPage');
+        if (!page) return false;
+        if (page.style.display === 'block') return true;
+        try { return window.getComputedStyle(page).display === 'block'; } catch (e) { return false; }
+    }
+
+    function syncClassListScroll() {
+        if (classListActive()) root.classList.add('classListFingerScroll');
+        else root.classList.remove('classListFingerScroll');
+    }
+
+    var previousGoToPage = window.goToPage;
+    if (previousGoToPage) {
+        window.goToPage = function (pageId) {
+            var result = previousGoToPage.apply(this, arguments);
+            syncClassListScroll();
+            return result;
+        };
+    }
+    syncClassListScroll();
+
+    var moveOptions = false;
+    try {
+        var probe = function () {};
+        var options = Object.defineProperty({}, 'passive', {
+            get: function () { moveOptions = {passive: false}; return false; }
+        });
+        window.addEventListener('classListScrollProbe', probe, options);
+        window.removeEventListener('classListScrollProbe', probe, options);
+    } catch (ignore) {}
+
+    var tracking = false, startX = 0, startY = 0, lastX = 0, lastY = 0;
+    var direction = '', sheet = null;
+
+    function stopSwipe() {
+        tracking = false;
+        direction = '';
+        sheet = null;
+    }
+
+    document.addEventListener('touchstart', function (event) {
+        stopSwipe();
+        if (!classListActive() || !event.touches || event.touches.length !== 1) return;
+        var touch = event.touches[0];
+        startX = lastX = touch.clientX;
+        startY = lastY = touch.clientY;
+        tracking = true;
+        // The sheet itself is the only left/right scroller on this page.
+        sheet = document.getElementById('classListTableWrapper');
+    }, false);
+
+    document.addEventListener('touchmove', function (event) {
+        if (!tracking || !classListActive() || !event.touches || event.touches.length !== 1) {
+            stopSwipe();
+            return;
+        }
+        var touch = event.touches[0];
+        var dx = touch.clientX - startX, dy = touch.clientY - startY;
+        if (!direction) {
+            if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+            direction = Math.abs(dy) > Math.abs(dx) ? 'vertical' : 'horizontal';
+        }
+        if (event.cancelable === false) { stopSwipe(); return; }
+        event.preventDefault();
+        if (direction === 'vertical') {
+            window.scrollBy(0, lastY - touch.clientY);
+            lastY = touch.clientY;
+        } else if (sheet) {
+            sheet.scrollLeft -= (touch.clientX - lastX);
+            lastX = touch.clientX;
+        }
+    }, moveOptions);
+
+    document.addEventListener('touchend', stopSwipe, false);
+    document.addEventListener('touchcancel', stopSwipe, false);
 })();
 </script>
 
