@@ -2312,8 +2312,10 @@ html.uploadsFingerScroll #uploadsPage {
     #classListTable {
         border-collapse: collapse;
         table-layout: fixed;
-        width: 528px;
-        max-width: none;
+        /* The table is only as wide as its columns need, so the whole sheet
+           fits a phone screen without any sideways scrolling. */
+        width: auto;
+        max-width: 100%;
         margin: 0 auto;
         /* Same table font as the Mark/Grade sheets. */
         font-size: 0.7em;
@@ -2333,13 +2335,14 @@ html.uploadsFingerScroll #uploadsPage {
         text-align: center;
     }
     #classListTable td { text-align: center; }
-    /* Exam No: wide enough for a whole exam number (e.g. J8047/001) */
-    #classListTable .clColExam { width: 100px; }
-    /* Name: wide enough for 25 letters of a student's name */
-    #classListTable .clColName { width: 200px; }
-    #classListTable .clColSex { width: 60px; }
-    /* Score columns 1-4: only as wide as a 3-digit score needs */
-    #classListTable .clColScore { width: 42px; }
+    /* Column widths are in em, so they shrink or grow with the table font and
+       each one is only as wide as its own content needs:
+       Exam No holds a whole exam number (e.g. J8047/001), Sex holds "Female",
+       columns 1-4 hold a 3-digit score, and the name takes the rest. */
+    #classListTable .clColExam { width: 5.9em; }
+    #classListTable .clColName { width: 16em; }
+    #classListTable .clColSex { width: 4.4em; }
+    #classListTable .clColScore { width: 2.6em; }
     #classListTable td.clExamNo { text-align: left; }
     #classListTable td.clStudentName { text-align: left; white-space: normal; word-wrap: break-word; }
     #classListPage .classListActions {
@@ -7932,11 +7935,6 @@ async function saveClassListAsPdf() {
         // column can ever be cropped by the screen it was made on.
         var heads = Array.prototype.slice.call(table.tHead.rows[0].cells);
         var headNames = heads.map(function (c) { return (c.textContent || '').trim(); });
-        var widths = heads.map(function (c) { return c.getBoundingClientRect().width || 1; });
-        var totalW = 0;
-        widths.forEach(function (w) { totalW += w; });
-        if (!totalW) totalW = 1;
-        var colW = widths.map(function (w) { return usableW * (w / totalW); });
 
         var titleEl = document.getElementById('classListTitle');
         var titleText = (titleEl && titleEl.textContent.trim()) || ('CLASS LIST - ' + _classListFormLabel(form));
@@ -7948,6 +7946,14 @@ async function saveClassListAsPdf() {
         });
 
         var padX = 1.4, lineH = 4.0, minRowH = 5.6, headH = 6.2;
+
+        // Column widths follow the sheet itself, so the file keeps the same
+        // compact proportions that are on screen.
+        var widths = heads.map(function (c) { return c.getBoundingClientRect().width || 1; });
+        var totalW = 0;
+        widths.forEach(function (w) { totalW += w; });
+        if (!totalW) totalW = 1;
+        var colW = widths.map(function (w) { return usableW * (w / totalW); });
 
         function drawTitle(y) {
             pdf.setFont('helvetica', 'bold');
