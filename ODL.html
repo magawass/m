@@ -2377,46 +2377,6 @@ html.uploadsFingerScroll #uploadsPage {
         width: 0;
         height: 0;
     }
-    /* Save as PDF: the class selector and the buttons stay out of the file. */
-    #classListPage._pdfCapture {
-        box-shadow: none !important;
-        /* Capture-only width: wide enough for the whole sheet, so no column is
-           ever cut off on a narrow screen. The card on screen keeps its size. */
-        width: 620px !important;
-        min-width: 620px !important;
-        max-width: none !important;
-        flex: 0 0 auto !important;
-        margin-left: 0 !important;
-        margin-right: auto !important;
-        overflow: visible !important;
-    }
-    #classListPage._pdfCapture > h2,
-    #classListPage._pdfCapture > button,
-    #classListPage._pdfCapture > label,
-    #classListPage._pdfCapture > select,
-    #classListPage._pdfCapture .classListActions {
-        display: none !important;
-        visibility: hidden !important;
-    }
-    #classListPage._pdfCapture #classListTableWrapper {
-        overflow: visible !important;
-        width: auto !important;
-        margin-top: 0 !important;
-    }
-    /* Capture-only metrics: the saved file is laid out the same on every screen,
-       so the page breaks always fall between rows. */
-    #classListPage._pdfCapture {
-        padding: 30px !important;
-    }
-    #classListPage._pdfCapture #classListTitle {
-        font-size: 0.95em !important;
-        margin: 12px 0 6px 0 !important;
-    }
-    #classListPage._pdfCapture #classListTable th,
-    #classListPage._pdfCapture #classListTable td {
-        font-size: 0.7em !important;
-        padding: 4px 3px !important;
-    }
     /* Print: same rule, so no button ever reaches the paper. */
     @media print {
         #classListPage .classListActions,
@@ -2741,7 +2701,7 @@ src="https://raw.githubusercontent.com/magawass/m/main/logo.png" class="logo" al
     </select>
 
     <div class="classListActions">
-        <button onclick="saveClassListAsPdf()" class="small-btn" style="background: #28a745; margin: 5px;">Save as PDF</button>
+        <button onclick="saveClassListAsExcel()" class="small-btn" style="background: #28a745; margin: 5px;">Save as Excel</button>
         <button onclick="printClassList()" class="small-btn" style="max-width: 150px; margin: 5px;">Print</button>
     </div>
 
@@ -7912,7 +7872,7 @@ async function displayClassList() {
     wrapper.innerHTML = html;
 }
 
-async function saveClassListAsPdf() {
+function saveClassListAsExcel() {
     var form = document.getElementById('classListClassSelect').value;
     var table = document.getElementById('classListTable');
     if (!form || !table) {
@@ -7920,127 +7880,37 @@ async function saveClassListAsPdf() {
         return;
     }
 
-    showLoading();
-    updateLoadingPercent(10);
-
     try {
-        var JsPDF = (window.jspdf && window.jspdf.jsPDF) ? window.jspdf.jsPDF : window.jsPDF;
-        var pdf = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-        var pageW = 210, pageH = 297, margin = 10;
-        var usableW = pageW - margin * 2;
-        var bottomY = pageH - margin;
-
-        // The sheet is typed straight into the file, column by column, so the
-        // saved list looks the same on a phone, a tablet and a desktop and no
-        // column can ever be cropped by the screen it was made on.
-        var heads = Array.prototype.slice.call(table.tHead.rows[0].cells);
-        var headNames = heads.map(function (c) { return (c.textContent || '').trim(); });
-
         var titleEl = document.getElementById('classListTitle');
         var titleText = (titleEl && titleEl.textContent.trim()) || ('CLASS LIST - ' + _classListFormLabel(form));
-
-        var body = Array.prototype.slice.call(table.tBodies[0].rows).map(function (tr) {
-            return Array.prototype.slice.call(tr.cells).map(function (td) {
-                return (td.textContent || '').replace(/\s+/g, ' ').trim();
-            });
+        var heads = Array.prototype.slice.call(table.tHead.rows[0].cells).map(function (c) {
+            return (c.textContent || '').trim();
         });
 
-        var padX = 1.4, lineH = 4.0, minRowH = 5.6, headH = 6.2;
+        var data = [[titleText], heads];
+        Array.prototype.slice.call(table.tBodies[0].rows).forEach(function (tr) {
+            data.push(Array.prototype.slice.call(tr.cells).map(function (td) {
+                return (td.textContent || '').replace(/\s+/g, ' ').trim();
+            }));
+        });
 
-        // Column widths follow the sheet itself, so the file keeps the same
-        // compact proportions that are on screen.
-        var widths = heads.map(function (c) { return c.getBoundingClientRect().width || 1; });
-        var totalW = 0;
-        widths.forEach(function (w) { totalW += w; });
-        if (!totalW) totalW = 1;
-        var colW = widths.map(function (w) { return usableW * (w / totalW); });
+        var ws = XLSX.utils.aoa_to_sheet(data);
+        ws['!cols'] = [
+            { wch: 14 },
+            { wch: 32 },
+            { wch: 8 },
+            { wch: 6 },
+            { wch: 6 },
+            { wch: 6 },
+            { wch: 6 }
+        ];
 
-        function drawTitle(y) {
-            pdf.setFont('helvetica', 'bold');
-            pdf.setFontSize(12);
-            pdf.setTextColor(44, 62, 80);
-            pdf.text(titleText, pageW / 2, y + 4.2, { align: 'center', maxWidth: usableW });
-            return y + 8.5;
-        }
-
-        function drawHead(y) {
-            var x = margin;
-            pdf.setFont('helvetica', 'bold');
-            pdf.setFontSize(9);
-            pdf.setDrawColor(0, 0, 0);
-            pdf.setLineWidth(0.2);
-            for (var i = 0; i < headNames.length; i++) {
-                pdf.setFillColor(236, 240, 241);
-                pdf.rect(x, y, colW[i], headH, 'FD');
-                pdf.setTextColor(44, 62, 80);
-                var left = (i === 0 || i === 1);
-                pdf.text(headNames[i], left ? x + padX : x + colW[i] / 2, y + headH / 2 + 1.1,
-                    left ? { align: 'left' } : { align: 'center' });
-                x += colW[i];
-            }
-            return y + headH;
-        }
-
-        function startPage(isFirst) {
-            if (!isFirst) pdf.addPage();
-            var y = margin;
-            y = drawTitle(y);
-            return drawHead(y);
-        }
-
-        var y = startPage(true);
-
-        for (var r = 0; r < body.length; r++) {
-            var cells = body[r];
-            pdf.setFont('helvetica', 'normal');
-            pdf.setFontSize(9);
-
-            // A long name wraps inside its own column instead of being cut.
-            var nameLines = pdf.splitTextToSize(cells[1] || '', Math.max(4, colW[1] - padX * 2));
-            if (!nameLines.length) nameLines = [''];
-            var rowH = Math.max(minRowH, nameLines.length * lineH + 1.6);
-
-            if (y + rowH > bottomY) {
-                y = startPage(false);
-                pdf.setFont('helvetica', 'normal');
-                pdf.setFontSize(9);
-            }
-
-            var x = margin;
-            pdf.setDrawColor(0, 0, 0);
-            pdf.setLineWidth(0.2);
-            for (var c = 0; c < colW.length; c++) {
-                pdf.rect(x, y, colW[c], rowH, 'S');
-                var value = cells[c] == null ? '' : String(cells[c]);
-                var isLeft = (c === 0 || c === 1);
-                pdf.setTextColor(0, 0, 0);
-                if (c === 1) {
-                    var block = nameLines.length * lineH;
-                    for (var li = 0; li < nameLines.length; li++) {
-                        pdf.text(nameLines[li], x + padX,
-                            y + rowH / 2 - block / 2 + 3.0 + li * lineH,
-                            { align: 'left', maxWidth: colW[1] - padX * 2 });
-                    }
-                } else if (isLeft) {
-                    pdf.text(value, x + padX, y + rowH / 2 + 1.1,
-                        { align: 'left', maxWidth: colW[c] - padX * 2 });
-                } else {
-                    pdf.text(value, x + colW[c] / 2, y + rowH / 2 + 1.1,
-                        { align: 'center', maxWidth: colW[c] - padX * 2 });
-                }
-                x += colW[c];
-            }
-            y += rowH;
-            if (r % 25 === 0) updateLoadingPercent(10 + Math.round((r / Math.max(1, body.length)) * 80));
-        }
-
-        updateLoadingPercent(100);
-        pdf.save('Class List - ' + _classListFormLabel(form) + '.pdf');
-        hideLoading();
-    } catch (err) {
-        console.error('Class list PDF error:', err);
-        alert('Failed to generate PDF.');
-        hideLoading();
+        var wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Class List');
+        XLSX.writeFile(wb, 'Class List - ' + _classListFormLabel(form) + '.xlsx');
+    } catch (e) {
+        console.error('Class list Excel error:', e);
+        alert('Export failed. Please try again.');
     }
 }
 
@@ -10892,7 +10762,6 @@ async function refreshSubjectMonitor(form) {
     html += `</tbody></table>
     <div style="margin-top:12px;text-align:center;display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
         <button onclick="saveMonitorAsPdf()" style="background-color:#1a2a6c;color:white;border:none;padding:10px 24px;border-radius:8px;font-size:14px;font-weight:bold;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.2);">Save as PDF</button>
-        <button onclick="sendMonitorPdfToWhatsApp()" style="background-color:#25D366;color:white;border:none;padding:10px 24px;border-radius:8px;font-size:14px;font-weight:bold;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.2);">Send to WhatsApp as PDF</button>
     </div>
     <p style="font-size:10px; color:#7f8c8d; margin-top:5px;">*Monitor updates instantly as you type scores in the Data Entry section.</p>`;
     
@@ -10933,37 +10802,6 @@ async function saveMonitorAsPdf() {
         pdf.save('Realtime_Monitor.pdf');
     } catch (e) {
         alert('Error generating PDF: ' + e.message);
-    }
-}
-
-// --- SEND MONITOR PDF TO WHATSAPP ---
-async function sendMonitorPdfToWhatsApp() {
-    try {
-        const pdf = await captureMonitorPdf();
-        if (!pdf) return;
-        const pdfBlob = pdf.output('blob');
-        const pdfFile = new File([pdfBlob], 'Realtime_Monitor.pdf', { type: 'application/pdf' });
-        // Try Web Share API (attaches file directly to WhatsApp on mobile)
-        if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
-            await navigator.share({
-                title: 'Real-time Monitor',
-                text: 'Real-time Score Entry Monitor',
-                files: [pdfFile]
-            });
-            return;
-        }
-        // Fallback for desktop: download PDF + open WhatsApp so user can attach manually
-        const url = URL.createObjectURL(pdfBlob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'Realtime_Monitor.pdf';
-        a.click();
-        URL.revokeObjectURL(url);
-        const msg = encodeURIComponent('Real-time Score Entry Monitor - please attach the downloaded PDF');
-        window.open('https://wa.me/?text=' + msg, '_blank');
-    } catch (e) {
-        if (e.name === 'AbortError') return; // User cancelled share dialog
-        alert('Error sending PDF: ' + e.message);
     }
 }
 
