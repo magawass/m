@@ -7872,6 +7872,63 @@ async function displayClassList() {
     wrapper.innerHTML = html;
 }
 
+var _classListStyledXLSX = null;
+var _classListStyledXLSXPromise = null;
+
+// Loads the style-capable spreadsheet writer only when a class list is saved,
+// and restores the page's normal XLSX object for every other export.
+function _loadClassListStyledXLSX() {
+    if (_classListStyledXLSX) return Promise.resolve(_classListStyledXLSX);
+    if (_classListStyledXLSXPromise) return _classListStyledXLSXPromise;
+    var originalXLSX = window.XLSX;
+    _classListStyledXLSXPromise = new Promise(function (resolve, reject) {
+        var s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js';
+        s.onload = function () {
+            _classListStyledXLSX = window.XLSX;
+            window.XLSX = originalXLSX;
+            resolve(_classListStyledXLSX);
+        };
+        s.onerror = function () {
+            window.XLSX = originalXLSX;
+            _classListStyledXLSXPromise = null;
+            reject(new Error('Style library failed to load.'));
+        };
+        document.head.appendChild(s);
+    });
+    return _classListStyledXLSXPromise;
+}
+
+function _writeClassListWorkbook(X, data, form) {
+    var ws = X.utils.aoa_to_sheet(data);
+
+    ws['!cols'] = [
+        { wch: 14 },
+        { wch: 32 },
+        { wch: 8 },
+        { wch: 6 },
+        { wch: 6 },
+        { wch: 6 },
+        { wch: 6 }
+    ];
+
+    // Thin borders on every cell of the class list table (header row + students).
+    var thin = { style: 'thin', color: { rgb: '000000' } };
+    var border = { top: thin, bottom: thin, left: thin, right: thin };
+    var range = X.utils.decode_range(ws['!ref']);
+    for (var R = 1; R <= range.e.r; R++) {
+        for (var C = range.s.c; C <= range.e.c; C++) {
+            var addr = X.utils.encode_cell({ r: R, c: C });
+            if (!ws[addr]) ws[addr] = { t: 's', v: '' };
+            ws[addr].s = { border: border };
+        }
+    }
+
+    var wb = X.utils.book_new();
+    X.utils.book_append_sheet(wb, ws, 'Class List');
+    X.writeFile(wb, 'Class List - ' + _classListFormLabel(form) + '.xlsx');
+}
+
 function saveClassListAsExcel() {
     var form = document.getElementById('classListClassSelect').value;
     var table = document.getElementById('classListTable');
@@ -7894,20 +7951,22 @@ function saveClassListAsExcel() {
             }));
         });
 
-        var ws = XLSX.utils.aoa_to_sheet(data);
-        ws['!cols'] = [
-            { wch: 14 },
-            { wch: 32 },
-            { wch: 8 },
-            { wch: 6 },
-            { wch: 6 },
-            { wch: 6 },
-            { wch: 6 }
-        ];
-
-        var wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, 'Class List');
-        XLSX.writeFile(wb, 'Class List - ' + _classListFormLabel(form) + '.xlsx');
+        _loadClassListStyledXLSX().then(function (StyledXLSX) {
+            try {
+                _writeClassListWorkbook(StyledXLSX, data, form);
+            } catch (e) {
+                console.error('Class list Excel error:', e);
+                alert('Export failed. Please try again.');
+            }
+        }).catch(function () {
+            // Offline fallback: keep the plain export instead of failing.
+            try {
+                _writeClassListWorkbook(XLSX, data, form);
+            } catch (e) {
+                console.error('Class list Excel error:', e);
+                alert('Export failed. Please try again.');
+            }
+        });
     } catch (e) {
         console.error('Class list Excel error:', e);
         alert('Export failed. Please try again.');
