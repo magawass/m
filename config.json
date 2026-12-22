@@ -993,6 +993,6 @@
     "pasteGrades": false
   },
   "adminSetupEntryEnabled": false,
-  "hideReaccessSetup": true,
+  "hideReaccessSetup": false,
   "hideVoiceEntry": false
 }
