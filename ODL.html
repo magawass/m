@@ -12,7 +12,7 @@
 <script>
 // --- Custom notification system (replaces silent alert suppression) ---
 window._realAlert = window.alert;
-window.alert = function(msg) {
+window.alert = function(msg, kind) {
     console.warn('[ALERT]', msg);
     // Show a visible toast notification instead of silently swallowing
     try {
@@ -25,6 +25,7 @@ window.alert = function(msg) {
             document.body.appendChild(toast);
         }
         toast.textContent = msg;
+        toast.style.background = (kind === 'success') ? '#27ae60' : '#c0392b';
         toast.style.opacity = '1';
         clearTimeout(toast._timer);
         toast._timer = setTimeout(function() { toast.style.opacity = '0'; setTimeout(function() { toast.remove(); }, 300); }, 6000);
@@ -612,10 +613,7 @@ async function saveSelectedSubjectsToRepo() {
         return;
     }
     
-    if (!await _confirmDialog(`Are you sure you want to save scores for ${form} - ${subject} to the cloud?`)) {
-        return;
-    }
-    
+    // SURGICAL FIX: no confirmation question - Save goes straight to the cloud.
     submitAndSaveScores();
 }
 
@@ -5096,6 +5094,7 @@ async function submitAndSaveScores() {
 
             updateLoadingPercent(100);
             hideLoading();
+            alert('Wow saved successfully', 'success');
         }
 
     } catch (error) {
