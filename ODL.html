@@ -33,6 +33,61 @@ window.alert = function(msg) {
     }
 };
 
+// --- Custom confirmation dialog ---
+// The browser's own confirm() box pops up an "An embedded page at ... says"
+// message, which is annoying inside the portal. This draws the same question on
+// the page itself and answers true (OK) or false (Cancel).
+window._confirmDialog = function(msg) {
+    return new Promise(function(resolve) {
+        var old = document.getElementById('_confirmOverlay');
+        if (old) old.remove();
+        var ov = document.createElement('div');
+        ov.id = '_confirmOverlay';
+        ov.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.55);z-index:1000000;display:flex;align-items:center;justify-content:center;padding:16px;';
+        var box = document.createElement('div');
+        box.style.cssText = 'background:#fff;border-radius:12px;padding:22px 20px;max-width:340px;width:100%;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,0.25);font-family:Segoe UI,Tahoma,sans-serif;';
+        var p = document.createElement('p');
+        p.style.cssText = 'font-size:15px;line-height:1.45;color:#2c3e50;font-weight:600;margin:0 0 18px 0;white-space:pre-line;word-wrap:break-word;';
+        p.textContent = msg;
+        var row = document.createElement('div');
+        row.style.cssText = 'display:flex;gap:10px;justify-content:center;';
+        var cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.textContent = 'Cancel';
+        cancel.style.cssText = 'flex:1 1 0;width:auto;max-width:130px;margin:0;padding:10px 14px;background:#95a5a6;color:#fff;border:none;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;box-shadow:none;';
+        var ok = document.createElement('button');
+        ok.type = 'button';
+        ok.textContent = 'OK';
+        ok.style.cssText = 'flex:1 1 0;width:auto;max-width:130px;margin:0;padding:10px 14px;background:#1a2a6c;color:#fff;border:none;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;box-shadow:none;';
+        var ready = false;
+        setTimeout(function() { ready = true; }, 200);
+        var closed = false;
+        function done(v) {
+            if (closed) return;
+            closed = true;
+            document.removeEventListener('keydown', onKey);
+            ov.remove();
+            resolve(v);
+        }
+        function onKey(e) {
+            if (!ready) return;
+            if (e.key === 'Escape') { e.preventDefault(); done(false); }
+            else if (e.key === 'Enter') { e.preventDefault(); done(true); }
+        }
+        cancel.onclick = function() { done(false); };
+        ok.onclick = function() { done(true); };
+        ov.onclick = function(e) { if (e.target === ov) done(false); };
+        document.addEventListener('keydown', onKey);
+        row.appendChild(cancel);
+        row.appendChild(ok);
+        box.appendChild(p);
+        box.appendChild(row);
+        ov.appendChild(box);
+        document.body.appendChild(ov);
+        try { ok.focus(); } catch (e) {}
+    });
+};
+
 // ============================================================
 // AES-256-GCM TOKEN ENCRYPTION SYSTEM
 // Encrypted token is stored on GitHub as a file, fetched on login,
@@ -531,7 +586,7 @@ function saveScoresAsExcel() {
     }
 }
 
-function saveSelectedSubjectsToRepo() {
+async function saveSelectedSubjectsToRepo() {
     const form = document.getElementById('dataClassSelect').value;
     const subject = document.getElementById('dataSubjectSelect').value;
     const token = getDecryptedToken();
@@ -557,7 +612,7 @@ function saveSelectedSubjectsToRepo() {
         return;
     }
     
-    if (!confirm(`Are you sure you want to save scores for ${form} - ${subject} to the cloud?`)) {
+    if (!await _confirmDialog(`Are you sure you want to save scores for ${form} - ${subject} to the cloud?`)) {
         return;
     }
     
@@ -4540,7 +4595,7 @@ async function generateStudentPasswords() {
         alert('Authorization Code required. Please enter it in Admin Dashboard.');
         return;
     }
-    if (!confirm('Generate unique 4-digit passwords for ALL students in ' + form.toUpperCase().replace('FORM', 'Form ') + '? This will overwrite existing passwords for this class.')) {
+    if (!await _confirmDialog('Generate unique 4-digit passwords for ALL students in ' + form.toUpperCase().replace('FORM', 'Form ') + '? This will overwrite existing passwords for this class.')) {
         return;
     }
     showLoading();
@@ -4688,7 +4743,7 @@ async function resetStudentPasswords() {
         alert('Authorization Code required. Please enter it in Admin Dashboard.');
         return;
     }
-    if (!confirm('Reset ALL passwords for ' + form.toUpperCase().replace('FORM', 'Form ') + ' to default 000?\n\nStudents will use 000 to access their results until new passwords are generated.')) {
+    if (!await _confirmDialog('Reset ALL passwords for ' + form.toUpperCase().replace('FORM', 'Form ') + ' to default 000?\n\nStudents will use 000 to access their results until new passwords are generated.')) {
         return;
     }
     showLoading();
@@ -4928,7 +4983,7 @@ async function deleteCSV() {
     const [fileName, sha] = selectedValue.split('|');
     const formKey = fileName.replace('.csv', '');
 
-    if (!confirm(`Are you sure you want to delete ${fileName}? This action cannot be undone.`)) {
+    if (!await _confirmDialog(`Are you sure you want to delete ${fileName}? This action cannot be undone.`)) {
         return;
     }
 
@@ -5060,7 +5115,7 @@ async function deleteScore() {
         return;
     }
 
-    if (!confirm(`Clear score for ${studentNumber} in ${subject}?`)) {
+    if (!await _confirmDialog(`Clear score for ${studentNumber} in ${subject}?`)) {
         return;
     }
 
@@ -5980,7 +6035,7 @@ async function archiveExamData() {
     if (!form) { alert('Please select a Class.'); return; }
     if (!year) { alert('Please enter a Year.'); return; }
 
-    const confirmArchive = confirm(`Archive exam data for ${form.toUpperCase()} - Year ${year} - Term ${term}?\n\nThis will send a copy of the current data to the archive repository.`);
+    const confirmArchive = await _confirmDialog(`Archive exam data for ${form.toUpperCase()} - Year ${year} - Term ${term}?\n\nThis will send a copy of the current data to the archive repository.`);
     if (!confirmArchive) return;
 
     statusEl.textContent = 'Archiving...';
@@ -6093,7 +6148,7 @@ async function clearArchiveData() {
 
     const archiveFileName = `${form}_${year}_Term${term}.csv`;
 
-    if (!confirm(`WARNING: This will permanently delete the archived data for:\n\n${form.toUpperCase()} - Year ${year} - Term ${term}\n\nFile: ${archiveFileName}\n\nThis action cannot be undone. Continue?`)) {
+    if (!await _confirmDialog(`WARNING: This will permanently delete the archived data for:\n\n${form.toUpperCase()} - Year ${year} - Term ${term}\n\nFile: ${archiveFileName}\n\nThis action cannot be undone. Continue?`)) {
         return;
     }
 
@@ -8670,8 +8725,8 @@ function manebLoadData() {
     manebShowStatus('Data loaded from local storage! Click "Analyze Data" to process it.', 'info');
 }
 
-function manebClearAll() {
-    if (!confirm('Are you sure you want to clear all data, teacher names, and results?')) return;
+async function manebClearAll() {
+    if (!await _confirmDialog('Are you sure you want to clear all data, teacher names, and results?')) return;
     document.getElementById('manebDataInput').value = '';
     MANEB_SUBJECTS.forEach(function(sub) { document.getElementById('manebTeacher_'+sub).value = ''; });
     document.getElementById('manebResultsSection').classList.remove('visible');
@@ -9889,7 +9944,7 @@ async function deleteStudentFromList() {
             return;
         }
 
-        if (!confirm(`Replace "${studentName}" (${studentExamNo}) with "${replName}" (${replExamNo})?`)) return;
+        if (!await _confirmDialog(`Replace "${studentName}" (${studentExamNo}) with "${replName}" (${replExamNo})?`)) return;
 
         // Create replacement student keeping same position
         const newStudent = {};
@@ -9902,7 +9957,7 @@ async function deleteStudentFromList() {
         });
         classData[idx] = newStudent;
     } else {
-        if (!confirm(`Are you sure you want to permanently delete "${studentName}" (${studentExamNo}) from ${form.toUpperCase()}?`)) return;
+        if (!await _confirmDialog(`Are you sure you want to permanently delete "${studentName}" (${studentExamNo}) from ${form.toUpperCase()}?`)) return;
         classData.splice(idx, 1);
     }
 
@@ -9985,7 +10040,7 @@ async function generateAllProgressReports() {
         return;
     }
 
-    const confirmGen = confirm(`Generate and download ${data.length} progress reports for ${form.toUpperCase()}? \n\nNote: Your browser may ask for permission to download multiple files. Please allow it.`);
+    const confirmGen = await _confirmDialog(`Generate and download ${data.length} progress reports for ${form.toUpperCase()}? \n\nNote: Your browser may ask for permission to download multiple files. Please allow it.`);
     if (!confirmGen) return;
 
     showLoading();
@@ -10298,7 +10353,7 @@ async function removeStampFromConfig() {
         alert('Please enter your Authorization Code first.');
         return;
     }
-    if (!confirm('Remove the official stamp from reports?')) return;
+    if (!await _confirmDialog('Remove the official stamp from reports?')) return;
 
     showLoading();
     var newConfig = JSON.parse(JSON.stringify(currentConfig));
@@ -10495,7 +10550,7 @@ async function executeBatchPrint() {
     checked.forEach(cb => selectedIndices.push(parseInt(cb.getAttribute('data-idx'))));
     const selectedData = selectedIndices.map(i => _batchPrintClassData[i]);
 
-    const confirmPrint = confirm('Generate and print ' + selectedData.length + ' progress report(s) for ' + form.toUpperCase() + '?\n\nNote: Your browser may ask for permission to download multiple files. Please allow it.');
+    const confirmPrint = await _confirmDialog('Generate and print ' + selectedData.length + ' progress report(s) for ' + form.toUpperCase() + '?\n\nNote: Your browser may ask for permission to download multiple files. Please allow it.');
     if (!confirmPrint) return;
 
     showLoading();
@@ -11381,7 +11436,7 @@ async function clearScoresForClass() {
         ? `Clear all ${subject} scores for ${form.toUpperCase()}?` 
         : `Clear ALL subject scores for ${form.toUpperCase()}? (Student details will be preserved)`;
     
-    if (!confirm(confirmMsg)) return;
+    if (!await _confirmDialog(confirmMsg)) return;
 
     showLoading();
     updateLoadingPercent(10);
@@ -11557,7 +11612,7 @@ async function savePastedStudentList() {
 
     if (newStudents.length === 0) { alert('Could not parse any students. Use format: ExamNumber, Name, Sex (one per line).'); return; }
 
-    if (!confirm(`Parsed ${newStudents.length} student(s). This will OVERWRITE all existing students in ${form.toUpperCase()}. Continue?`)) return;
+    if (!await _confirmDialog(`Parsed ${newStudents.length} student(s). This will OVERWRITE all existing students in ${form.toUpperCase()}. Continue?`)) return;
 
     showLoading();
     updateLoadingPercent(10);
