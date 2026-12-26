@@ -3808,12 +3808,13 @@ function goToPage(pageId) {
 }
 
 // One place decides whether the red Re-access Setup button belongs on the admin
-// page: it shows only after setup is done and Set-Up has not hidden it.
+// page: it is completely hidden unless the File Uploads > Set-Up "Re-access
+// Set-Up" hide switch has been unticked.
 function applyReaccessButtonState() {
     var btn = document.getElementById('reaccessSetupBtn');
     if (!btn) return;
-    var hidden = !!(currentConfig && currentConfig.hideReaccessSetup);
-    btn.style.display = (_setupDoneOnce && !hidden) ? 'block' : 'none';
+    var shown = !!(currentConfig && currentConfig.hideReaccessSetup === false);
+    btn.style.display = shown ? 'block' : 'none';
 }
 
 function getSubjectShortName(fullName) {
@@ -4805,7 +4806,7 @@ async function handleSaveConfig() {
         stampEnabled: document.getElementById('stampToggleCheckbox').checked,
         uploadToggles: currentConfig.uploadToggles || {},
         adminSetupEntryEnabled: currentConfig.adminSetupEntryEnabled === true,
-        hideReaccessSetup: currentConfig.hideReaccessSetup || false
+        hideReaccessSetup: currentConfig.hideReaccessSetup !== false
     };
 
     ALL_CLASSES.forEach(form => {
@@ -5923,11 +5924,11 @@ function showSetUpWindow() {
         cb.style.cssText = 'width:22px;height:22px;cursor:pointer;accent-color:#1a2a6c;margin:0;';
 
         if (item.special === 'reaccess') {
-            // Tick to show the Re-access Setup button, untick to hide it — the
-            // same way every other switch in this panel works.
-            cb.checked = !(currentConfig && currentConfig.hideReaccessSetup);
+            // Hide switch for the red Re-access Setup button on the admin page:
+            // ticked = completely hidden, unticked = shown.
+            cb.checked = !(currentConfig && currentConfig.hideReaccessSetup === false);
             cb.onchange = function() {
-                if (currentConfig) currentConfig.hideReaccessSetup = !cb.checked;
+                if (currentConfig) currentConfig.hideReaccessSetup = cb.checked;
                 applyReaccessButtonState();
             };
         } else if (item.special === 'voiceEntry') {
@@ -5971,7 +5972,7 @@ function showSetUpWindow() {
             // Save Re-access toggle state to config
             var reaccessCb = document.getElementById('setupToggleReaccess');
             if (currentConfig) {
-                currentConfig.hideReaccessSetup = reaccessCb ? !reaccessCb.checked : false;
+                currentConfig.hideReaccessSetup = reaccessCb ? reaccessCb.checked : true;
                 // Save section visibility states to config
                 currentConfig.uploadToggles = {};
                 var stampCb = document.getElementById('setupToggleStamp');
