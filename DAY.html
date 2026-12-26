@@ -12,7 +12,7 @@
 <script>
 // --- Custom notification system (replaces silent alert suppression) ---
 window._realAlert = window.alert;
-window.alert = function(msg) {
+window.alert = function(msg, kind) {
     console.warn('[ALERT]', msg);
     // Show a visible toast notification instead of silently swallowing
     try {
@@ -25,12 +25,68 @@ window.alert = function(msg) {
             document.body.appendChild(toast);
         }
         toast.textContent = msg;
+        toast.style.background = (kind === 'success') ? '#27ae60' : '#c0392b';
         toast.style.opacity = '1';
         clearTimeout(toast._timer);
         toast._timer = setTimeout(function() { toast.style.opacity = '0'; setTimeout(function() { toast.remove(); }, 300); }, 6000);
     } catch(e) {
         // Last resort fallback
     }
+};
+
+// --- Custom confirmation dialog ---
+// The browser's own confirm() box pops up an "An embedded page at ... says"
+// message, which is annoying inside the portal. This draws the same question on
+// the page itself and answers true (OK) or false (Cancel).
+window._confirmDialog = function(msg) {
+    return new Promise(function(resolve) {
+        var old = document.getElementById('_confirmOverlay');
+        if (old) old.remove();
+        var ov = document.createElement('div');
+        ov.id = '_confirmOverlay';
+        ov.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.55);z-index:1000000;display:flex;align-items:center;justify-content:center;padding:16px;';
+        var box = document.createElement('div');
+        box.style.cssText = 'background:#fff;border-radius:12px;padding:22px 20px;max-width:340px;width:100%;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,0.25);font-family:Segoe UI,Tahoma,sans-serif;';
+        var p = document.createElement('p');
+        p.style.cssText = 'font-size:15px;line-height:1.45;color:#2c3e50;font-weight:600;margin:0 0 18px 0;white-space:pre-line;word-wrap:break-word;';
+        p.textContent = msg;
+        var row = document.createElement('div');
+        row.style.cssText = 'display:flex;gap:10px;justify-content:center;';
+        var cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.textContent = 'Cancel';
+        cancel.style.cssText = 'flex:1 1 0;width:auto;max-width:130px;margin:0;padding:10px 14px;background:#95a5a6;color:#fff;border:none;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;box-shadow:none;';
+        var ok = document.createElement('button');
+        ok.type = 'button';
+        ok.textContent = 'OK';
+        ok.style.cssText = 'flex:1 1 0;width:auto;max-width:130px;margin:0;padding:10px 14px;background:#1a2a6c;color:#fff;border:none;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;box-shadow:none;';
+        var ready = false;
+        setTimeout(function() { ready = true; }, 200);
+        var closed = false;
+        function done(v) {
+            if (closed) return;
+            closed = true;
+            document.removeEventListener('keydown', onKey);
+            ov.remove();
+            resolve(v);
+        }
+        function onKey(e) {
+            if (!ready) return;
+            if (e.key === 'Escape') { e.preventDefault(); done(false); }
+            else if (e.key === 'Enter') { e.preventDefault(); done(true); }
+        }
+        cancel.onclick = function() { done(false); };
+        ok.onclick = function() { done(true); };
+        ov.onclick = function(e) { if (e.target === ov) done(false); };
+        document.addEventListener('keydown', onKey);
+        row.appendChild(cancel);
+        row.appendChild(ok);
+        box.appendChild(p);
+        box.appendChild(row);
+        ov.appendChild(box);
+        document.body.appendChild(ov);
+        try { ok.focus(); } catch (e) {}
+    });
 };
 
 // ============================================================
@@ -58,10 +114,11 @@ function getDecryptedToken() {
 // Logout erases from all sections.
 // ============================================================
 
-// Fetch the encrypted token blob from GitHub
-async function fetchEncryptedTokenFromGitHub() {
+// Fetch the encrypted token blob of one repo from GitHub
+async function fetchEncryptedTokenFromRepo(repo) {
+    const targetRepo = repo || GITHUB_REPO;
     // Try the authenticated Contents API first (works for private repos)
-    const apiUrl = `https://api.github.com/repos/${GITHUB_USER}/${GITHUB_REPO}/contents/${TOKEN_FILE}`;
+    const apiUrl = `https://api.github.com/repos/${GITHUB_USER}/${targetRepo}/contents/${TOKEN_FILE}`;
     try {
         const response = await fetch(apiUrl, {
             headers: { 'Accept': 'application/vnd.github.v3+json' }
@@ -76,7 +133,7 @@ async function fetchEncryptedTokenFromGitHub() {
     }
     // Fallback: raw URL (works for public repos)
     try {
-        const rawUrl = `https://raw.githubusercontent.com/${GITHUB_USER}/${GITHUB_REPO}/main/${TOKEN_FILE}`;
+        const rawUrl = `https://raw.githubusercontent.com/${GITHUB_USER}/${targetRepo}/main/${TOKEN_FILE}`;
         const response = await fetch(rawUrl);
         if (response.ok) {
             const encrypted = await response.text();
@@ -86,6 +143,11 @@ async function fetchEncryptedTokenFromGitHub() {
         console.warn('Raw fetch for token failed:', e);
     }
     return null;
+}
+
+// Fetch the encrypted token blob of the section that is active right now
+async function fetchEncryptedTokenFromGitHub() {
+    return fetchEncryptedTokenFromRepo(GITHUB_REPO);
 }
 
 // Push encrypted token to GitHub repo
@@ -525,7 +587,7 @@ function saveScoresAsExcel() {
     }
 }
 
-function saveSelectedSubjectsToRepo() {
+async function saveSelectedSubjectsToRepo() {
     const form = document.getElementById('dataClassSelect').value;
     const subject = document.getElementById('dataSubjectSelect').value;
     const token = getDecryptedToken();
@@ -551,10 +613,7 @@ function saveSelectedSubjectsToRepo() {
         return;
     }
     
-    if (!confirm(`Are you sure you want to save scores for ${form} - ${subject} to the cloud?`)) {
-        return;
-    }
-    
+    // SURGICAL FIX: no confirmation question - Save goes straight to the cloud.
     submitAndSaveScores();
 }
 
@@ -651,6 +710,20 @@ function saveSelectedSubjectsToRepo() {
         left: 0;
         right: 0;
         overflow-x: hidden;
+    }
+
+    /* SURGICAL FIX: front page breathing room. A small gap between "EXAM PORTAL"
+       and the "Lembani kalasi/Enter Form" label, another between that label and
+       the text box under it, and another between the text box and the credit
+       line below it. !important keeps these gaps on phones as well, where
+       .page label / .page p tighten every margin. Nothing changes size: the
+       card, the label, the text box and the View button keep their dimensions. */
+    #initialPage label[for="classEntryBox"] {
+        margin-top: 22px !important;
+        margin-bottom: 10px !important;
+    }
+    #initialPage > p {
+        margin-top: 26px !important;
     }
 
     /* SURGICAL FIX: Fix admin login card on mobile — same treatment as #initialPage.
@@ -844,6 +917,14 @@ function saveSelectedSubjectsToRepo() {
         margin-right: auto;
     }
 
+    /* SURGICAL FIX: the guiding words sit inside the single front page box as a
+       blue placeholder, so they never look like the black text being typed. */
+    #classEntryBox::placeholder {
+        color: #6f8fd8 !important;   /* blue, but faint */
+        opacity: 1 !important;
+        font-weight: 400;            /* never bold */
+    }
+
     input[type="file"] {
         max-width: 400px;
         margin-left: auto;
@@ -858,6 +939,56 @@ function saveSelectedSubjectsToRepo() {
     select:focus, input:focus, textarea:focus {
         border-color: #cc6600;
         outline: none;
+    }
+
+    /* SURGICAL FIX: only the monitor's own title line is dark blue with white
+       words. Form 1 - Form 4 keep exactly the look they had before. */
+    #monitorClassSelect.monitorTitleOnly {
+        background-color: #1a2a6c;
+        color: #ffffff;
+    }
+
+    #monitorClassSelect option {
+        background-color: #ffffff;
+        color: #333333;
+    }
+
+    #monitorClassSelect option[value=""] {
+        background-color: #1a2a6c;
+        color: #ffffff;
+    }
+
+    /* SURGICAL FIX: the single Admin Function drop-down button. */
+    #adminFunctionSelect {
+        background-color: #1a2a6c;
+        color: #ffffff;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    #adminFunctionSelect option {
+        background-color: #ffffff;
+        color: #333333;
+        font-weight: 400;
+    }
+
+    #adminFunctionSelect option[value=""] {
+        background-color: #1a2a6c;
+        color: #ffffff;
+        font-weight: 700;
+    }
+
+    /* SURGICAL FIX: one-student-at-a-time score entry panel. */
+    #singleStudentPanel button:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+    }
+
+    /* SURGICAL FIX: the full student list is shown in its original place
+       inside the data entry card - same size, layout, table and card look as
+       before. It stays hidden until "Show Student List" is clicked. */
+    #dataEntryPage #studentMarksPanel:not(.list-open) {
+        display: none !important;
     }
 
     textarea {
@@ -2261,6 +2392,136 @@ html.uploadsFingerScroll #uploadsPage {
         background: transparent !important;
     }
 }
+
+    /* === CLASS LIST sheet (admin home -> CLASS LIST) ===
+       Everything below is scoped to the new page and its table only. */
+    #classListTable {
+        border-collapse: collapse;
+        table-layout: fixed;
+        /* The table is only as wide as its columns need, so the whole sheet
+           fits a phone screen without any sideways scrolling. */
+        width: auto;
+        max-width: 100%;
+        margin: 0 auto;
+        /* Same table font as the Mark/Grade sheets. */
+        font-size: 0.7em;
+    }
+    #classListTable th,
+    #classListTable td {
+        border: 1px solid #000;
+        padding: 4px 3px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    #classListTable th {
+        background: #ecf0f1;
+        color: #2c3e50;
+        font-weight: 700;
+        text-align: center;
+    }
+    #classListTable td { text-align: center; }
+    /* Column widths are in em, so they shrink or grow with the table font and
+       each one is only as wide as its own content needs:
+       Exam No holds a whole exam number (e.g. J8047/001), Sex holds "Female",
+       columns 1-4 hold a 3-digit score, and the name takes the rest. */
+    #classListTable .clColExam { width: 5.9em; }
+    #classListTable .clColName { width: 16em; }
+    #classListTable .clColSex { width: 4.4em; }
+    #classListTable .clColScore { width: 2.6em; }
+    #classListTable td.clExamNo { text-align: left; }
+    #classListTable td.clStudentName { text-align: left; white-space: normal; word-wrap: break-word; }
+    #classListPage .classListActions {
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+        flex-wrap: wrap;
+    }
+    /* Class List only: no horizontal bar anywhere; the sheet is pushed with a
+       finger instead. Page sizes and card dimensions are unchanged. */
+    html.classListFingerScroll,
+    html.classListFingerScroll body {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+    }
+    html.classListFingerScroll::-webkit-scrollbar,
+    html.classListFingerScroll body::-webkit-scrollbar {
+        display: none;
+        width: 0;
+        height: 0;
+    }
+    html.classListFingerScroll #classListPage {
+        /* Both directions are handled by the finger-drag script. */
+        touch-action: none;
+    }
+    #classListPage #classListTableWrapper {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+    }
+    #classListPage #classListTableWrapper::-webkit-scrollbar {
+        display: none;
+        width: 0;
+        height: 0;
+    }
+    /* Print: same rule, so no button ever reaches the paper. */
+    @media print {
+        #classListPage .classListActions,
+        #classListPage > button,
+        #classListPage > label,
+        #classListPage > select,
+        #classListPage > h2 {
+            display: none !important;
+            visibility: hidden !important;
+        }
+        #classListPage,
+        #classListPage #classListSheet,
+        #classListPage #classListTitle,
+        #classListPage #classListTableWrapper,
+        #classListPage #classListTableWrapper table,
+        #classListPage #classListTableWrapper thead,
+        #classListPage #classListTableWrapper tbody,
+        #classListPage #classListTableWrapper tr,
+        #classListPage #classListTableWrapper th,
+        #classListPage #classListTableWrapper td {
+            visibility: visible !important;
+        }
+        #classListPage {
+            width: 100% !important;
+            max-width: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            box-shadow: none !important;
+            border-radius: 0 !important;
+            background: #fff !important;
+        }
+        #classListPage #classListTableWrapper {
+            overflow: visible !important;
+            width: auto !important;
+            margin: 0 auto !important;
+        }
+        #classListPage #classListTitle {
+            display: block !important;
+            font-size: 12pt !important;
+            font-weight: 700 !important;
+            color: #000 !important;
+            margin: 0 0 6px 0 !important;
+        }
+        #classListTable {
+            table-layout: fixed !important;
+            width: 528px !important;
+            max-width: none !important;
+            margin: 0 auto !important;
+            font-size: 10pt !important;
+        }
+        #classListTable th,
+        #classListTable td {
+            border: 1px solid #000 !important;
+            padding: 4px 3px !important;
+            font-size: 10pt !important;
+        }
+        #classListTable thead { display: table-header-group !important; }
+        #classListTable tr { page-break-inside: avoid !important; }
+    }
 </style>
 </head>
 <body>
@@ -2287,7 +2548,14 @@ html.uploadsFingerScroll #uploadsPage {
       <option value="form3">Form 3</option>
       <option value="form4">Form 4</option>
     </select>
-    <input type="text" id="classEntryBox" placeholder="Type class" aria-label="Select class" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" oninput="onClassEntryInput()" onkeydown="onClassEntryKeydown(event)" style="font-size:16px;height:45px;">
+    <!-- SURGICAL FIX: the front page has ONE text box only. It takes the class,
+         the admin password, the exam number/name search and it displays the name
+         of the student that was searched. Only the View button appears at its end
+         once a name has been typed; the Pin is asked for in a popup. -->
+    <div id="frontPageEntryRow" style="display:flex; align-items:center; gap:6px; width:100%; max-width:400px; margin-left:auto; margin-right:auto; flex-wrap:nowrap;">
+      <input type="text" id="classEntryBox" placeholder="Type class, exam no. or name" aria-label="Select class" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" oninput="onClassEntryInput()" onkeydown="onClassEntryKeydown(event)" style="font-size:16px;height:45px;flex:1 1 auto;min-width:0;width:0;max-width:none;margin:0;color:#333333;font-weight:400;">
+      <button id="frontPageViewBtn" onclick="viewSelectedResult()" style="display:none; width:auto; max-width:none; margin:0; padding:0 16px; height:45px; box-sizing:border-box; font-size:0.95em; font-weight:600; white-space:nowrap; flex:0 0 auto;">View</button>
+    </div>
     <!-- Front page: the school selector is no longer shown. The student's section
          (DAY or ODL) is detected automatically from the exam number entered. -->
     <label for="resultsSchoolSelect" style="display:none;">Select School / Sankhani Sukulu</label>
@@ -2298,8 +2566,7 @@ html.uploadsFingerScroll #uploadsPage {
     </select>
     <!-- Student list container: appears automatically once a class is selected -->
     <div id="resultsStudentListContainer" style="display:none; margin-top:15px; text-align:left; width:100%; max-width:400px; margin-left:auto; margin-right:auto;">
-      <input type="text" id="resultsStudentSearch" placeholder="Search name or number..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="font-size:16px; width:100%; max-width:400px; padding:10px; border:1px solid #cc6600; border-radius:8px; background-color:#98FB9; color:#333; text-align:left; display:block; margin-bottom:8px;" oninput="filterResultsStudentList()">
-      <div id="resultsStudentList" style="max-height:260px; overflow-y:auto; border:1px solid #ddd; border-radius:8px; padding:4px;"></div>
+      <div id="resultsStudentList" style="display:none; max-height:none; overflow:visible; border:none; padding:0;"></div>
       <p id="resultsStudentListLoading" style="font-size:0.85em; color:#7f8c8d; text-align:center; display:none;">Loading students...</p>
     </div>
     <!-- Hidden fields that loadResults reads from (populated programmatically) -->
@@ -2459,7 +2726,6 @@ src="https://raw.githubusercontent.com/magawass/m/main/logo.png" class="logo" al
     <input type="text" id="adminSetupPw" aria-label="Re-access setup password" placeholder="Re-access setup (hidden)" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" disabled onkeydown="if(event.key==='Enter'||event.keyCode===13){event.preventDefault();adminSetupEntry();}" style="display:none;margin-top:10px;-webkit-text-security:disc;text-security:disc;font-size:16px;padding:12px;text-align:center;opacity:0.55;background:#eceff1;cursor:not-allowed;">
     <div id="adminSetupStatus" style="color:#e74c3c; font-size:0.9em; display:none; margin-top:8px;"></div>
     <button id="setupWizardBtn" onclick="openSetupWizard()" style="background:#e67e22; margin-top:10px;">First-Time Setup</button>
-    <button id="reaccessSetupBtn" onclick="openSetupAuth()" style="background:#e74c3c; margin-top:10px; display:none;">Re-access Setup</button>
     <button onclick="backToInitialPage()">Back</button>
 </div>
 
@@ -2469,22 +2735,36 @@ src="https://raw.githubusercontent.com/magawass/m/main/logo.png" class="logo" al
     <div style="display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; max-width: 400px; margin: 0 auto;">
         <button onclick="setActiveSection('DAY'); goToPage('adminHomePage')" style="width: 100%;">DAY</button>
         <button onclick="setActiveSection('ODL'); goToPage('adminHomePage')" style="width: 100%;">ODL</button>
+        <!-- SURGICAL FIX: the Re-access Setup button sits between ODL and Back,
+             and shows only while File Uploads > Set-Up keeps it ticked. -->
+        <button id="reaccessSetupBtn" onclick="openSetupAuth()" style="background:#e74c3c; width:100%; display:none;">Re-access Setup</button>
     </div>
-    <button onclick="backToInitialPage()" style="max-width: 400px;">Back</button>
+    <!-- SURGICAL FIX: this page now lies under the EXAM MANAGEMENT SYSTEM page,
+         so Back returns there (Logout is in the drop-down). -->
+    <button onclick="openAdminHome()" style="max-width: 400px;">Back</button>
 </div>
 
 <!-- SURGICAL FIX: Admin Home Page - stacked buttons for mobile visibility -->
 <div id="adminHomePage" class="page">
-    <h2>EXAM MANAGEMENT SYSTEM</h2>
     <p style="font-size:0.85em; color:#27ae60; margin:10px 0 20px 0;">ACTIVE <span id="sectionIndicator" style="color:#2980b9;"></span></p>
     <div style="display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; max-width: 400px; margin: 0 auto;">
-        <button onclick="openDataEntryAuth()" style="width: 100%;">DATA ENTRY</button>
-        <button onclick="openUploadsAuth()" style="width: 100%;">FILE UPLOADS</button>
-        <button onclick="openSheetsPage()" style="width: 100%;">PROGRESS, GRADE, DATA ANALYSIS SHEETS</button>
-        <button onclick="openSubjectEntryMonitor()" style="width: 100%;">Subject Score Entry Monitor Below</button>
-       
-        <select id="monitorClassSelect" onchange="openSubjectEntryMonitor()" style="width: 100%; max-width: 400px;">
-            <option value="">Collapsible</option>
+        <!-- SURGICAL FIX: everything on the admin page now lives under this one
+             EXAM MANAGEMENT SYSTEM drop-down button. Picking an option runs the
+             same routine the old control ran, then the drop-down returns to its
+             title. -->
+        <select id="adminFunctionSelect" onchange="handleAdminFunctionChange(this)" style="width: 100%; max-width: 400px;">
+            <option value="">EXAM MANAGEMENT SYSTEM</option>
+            <option value="dataEntry">DATA ENTRY</option>
+            <option value="classList">CLASS LIST</option>
+            <option value="fileUploads">FILE UPLOADS</option>
+            <option value="sheets">PROGRESS, GRADE, DATA ANALYSIS SHEETS</option>
+            <option value="archivedReports">ARCHIVED REPORTS VIEW</option>
+            <option value="changeSection">CHANGE SECTION</option>
+            <option value="logout">LOGOUT</option>
+        </select>
+
+        <select id="monitorClassSelect" class="monitorTitleOnly" onchange="openSubjectEntryMonitor()" style="width: 100%; max-width: 400px;">
+            <option value="">Subject Score Entry Monitor Below</option>
             <option value="form1">Form 1</option>
             <option value="form2">Form 2</option>
             <option value="form3">Form 3</option>
@@ -2495,13 +2775,40 @@ src="https://raw.githubusercontent.com/magawass/m/main/logo.png" class="logo" al
     <!-- Container for Subject Entry Monitor Table -->
     <div id="monitorTableContainer" class="table-wrapper" style="margin-top: 20px;"></div>
 
-    <div style="display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 400px; margin: 0 auto;">
+    <!-- SURGICAL FIX: Archived Reports View, Change Section and Logout are now
+         options in the admin function drop-down above. The archived reports
+         button stays here, hidden, because the existing script attaches its
+         click handler to this element. -->
+    <div style="display: none;">
         <button id="archivedReportsOpenBtn" style="max-width: 400px;">Archived Reports View</button>
-        <button onclick="backToInitialPage()" style="max-width: 400px;">Logout</button>
-        <button onclick="goToPage('sectionSelectorPage')" style="max-width: 400px; background: #2980b9; margin-top: 10px; font-size: 0.85em; padding: 10px;">Change Section</button>
     </div>
 </div>
 
+
+<!-- CLASS LIST: pick a class, then the list is shown below the selector. -->
+<div id="classListPage" class="page">
+    <h2>Class List</h2>
+    <button onclick="openAdminHome()" style="position: absolute; top: 10px; left: 10px; width: auto; padding: 5px 10px; max-width: none !important; margin: 0;">Back</button>
+
+    <label for="classListClassSelect">Select Class</label>
+    <select id="classListClassSelect" onchange="displayClassList()">
+        <option value="">-- Select Class --</option>
+        <option value="form1">Form 1</option>
+        <option value="form2">Form 2</option>
+        <option value="form3">Form 3</option>
+        <option value="form4">Form 4</option>
+    </select>
+
+    <div class="classListActions">
+        <button onclick="saveClassListAsExcel()" class="small-btn" style="background: #28a745; margin: 5px;">Save as Excel</button>
+        <button onclick="printClassList()" class="small-btn" style="max-width: 150px; margin: 5px;">Print</button>
+    </div>
+
+    <div id="classListSheet">
+        <h3 id="classListTitle" style="display: none; font-size: 0.95em; color: #2c3e50; margin: 12px 0 6px 0;"></h3>
+        <div id="classListTableWrapper" class="table-wrapper" style="text-align: center;"></div>
+    </div>
+</div>
 
 <div id="archivedReportsViewPage" class="page">
     <h2>Archived Reports View</h2>
@@ -2553,6 +2860,28 @@ src="https://raw.githubusercontent.com/magawass/m/main/logo.png" class="logo" al
     <p id="voiceStatus" style="font-size:0.82em;color:#999;margin-top:6px;">Click START to begin voice score entry.</p>
     <p id="voiceCurrentStudent" style="font-size:1.05em;color:#1a2a6c;font-weight:700;margin-top:4px;display:none;background:#d4edda;padding:6px 12px;border-radius:8px;border:2px solid #28a745;"></p>
     <p id="voiceHeardText" style="font-size:0.8em;color:#999;font-style:italic;margin-top:2px;"></p>
+
+    <!-- SURGICAL FIX: one student at a time score entry. The score box clears
+         and the next student appears as soon as a score is entered; Previous
+         and Next move through the class. The full list opens as a popup. -->
+    <div id="singleStudentPanel" class="hidden">
+        <p id="singleStudentCounter" style="font-size:0.85em;color:#6c3483;font-weight:700;margin:12px 0 4px 0;"></p>
+        <div style="border:2px solid #6c3483;border-radius:10px;background:#f3e5f5;padding:10px 8px;max-width:400px;margin:0 auto;">
+            <div id="singleStudentExamNo" style="font-size:1.05em;font-weight:700;color:#1a2a6c;text-align:center;"></div>
+            <div id="singleStudentName" style="font-size:1.05em;font-weight:700;color:#2c3e50;text-align:center;margin-top:2px;"></div>
+            <div id="singleStudentCurrent" style="font-size:0.85em;color:#6c3483;text-align:center;margin-top:2px;">Current score: —</div>
+            <input type="text" id="singleStudentScore" placeholder="Enter score"
+                   oninput="singleStudentScoreInput(this)"
+                   onkeydown="singleStudentScoreKeydown(event)"
+                   autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" inputmode="numeric"
+                   style="width:110px;padding:8px;text-align:center;border:2px solid #e91e8c;border-radius:8px;background:#fce4ec;color:#c2185b;font-weight:700;font-size:1.1em;margin:8px auto 0 auto;display:block;">
+        </div>
+        <div style="display:flex;gap:8px;justify-content:center;max-width:400px;margin:0 auto;">
+            <button type="button" id="singlePrevBtn" onclick="singleStudentStep(-1)" style="max-width:190px;">&#9664; Previous</button>
+            <button type="button" id="singleNextBtn" onclick="singleStudentStep(1)" style="max-width:190px;">Next &#9654;</button>
+        </div>
+        <button type="button" id="singleShowListBtn" onclick="toggleStudentList()" style="max-width:400px;background:#6c3483;">Show Student List</button>
+    </div>
 
     <div id="studentMarksPanel" class="hidden">
         <div style="display:flex;margin-top:15px;border:1px solid #6c3483;border-radius:6px;">
@@ -3222,12 +3551,71 @@ function _switchToSection(section) {
     currentDataSha = {};
 }
 
-// Auto-detect section from exam number prefix: J0 → DAY, J8 → ODL
+// Auto-detect section from the exam number. The same class can store the number
+// with J0/M0 (DAY) or J8/M8 (ODL) prefixes and with different leading zeros, so
+// the letter prefix is ignored and the first significant digit decides.
 function _detectSection(examNumber) {
     const upper = (examNumber + '').trim().toUpperCase();
-    if (upper.startsWith('J0')) return 'DAY';
-    if (upper.startsWith('J8')) return 'ODL';
+    if (!upper) return null;
+    if (upper.startsWith('J0') || upper.startsWith('M0')) return 'DAY';
+    if (upper.startsWith('J8') || upper.startsWith('M8')) return 'ODL';
+    const digits = upper.replace(/[^0-9]/g, '');
+    if (!digits) return null;
+    if (digits.charAt(0) === '0') return 'DAY';
+    const significant = digits.replace(/^0+/, '');
+    if (significant.charAt(0) === '8') return 'ODL';
     return null; // cannot determine
+}
+
+// Numeric part of an exam number with every segment's leading zeros removed:
+// J8047/001, M8047/001 → 8047/1 and M047/001, M0047/001 → 47/1.
+function _examNumberKey(value) {
+    const s = String(value == null ? '' : value).trim().toUpperCase();
+    if (!s) return '';
+    const parts = s.split(/[^0-9]+/).filter(function (p) { return p.length > 0; });
+    if (parts.length === 0) return s.replace(/[^A-Z0-9]+/g, '');
+    return parts.map(function (p) { return p.replace(/^0+/, '') || '0'; }).join('/');
+}
+
+// True when two exam numbers identify the same student even though the stored
+// letter prefix or the leading zeros differ.
+function _sameExamNumber(a, b) {
+    const ka = _examNumberKey(a);
+    const kb = _examNumberKey(b);
+    return !!ka && ka === kb;
+}
+
+// Password stored for a student in the section config that is loaded right now.
+// Exact key first, then the same student stored under a different prefix.
+function _findStudentPassword(form, studentNumber) {
+    const table = currentConfig && currentConfig.studentPasswords && currentConfig.studentPasswords[form];
+    if (!table) return null;
+    const typed = String(studentNumber == null ? '' : studentNumber).trim().toUpperCase();
+    if (!typed) return null;
+    if (Object.prototype.hasOwnProperty.call(table, typed)) return table[typed];
+    for (const key in table) {
+        if (!Object.prototype.hasOwnProperty.call(table, key)) continue;
+        if (String(key).trim().toUpperCase() === typed) return table[key];
+    }
+    let found = null;
+    for (const key in table) {
+        if (!Object.prototype.hasOwnProperty.call(table, key)) continue;
+        if (_sameExamNumber(key, typed)) {
+            if (found !== null && String(found) !== String(table[key])) return null;
+            found = table[key];
+        }
+    }
+    return found;
+}
+
+function _studentHasPasswordRecord(form, studentNumber) {
+    const table = currentConfig && currentConfig.studentPasswords && currentConfig.studentPasswords[form];
+    if (!table) return false;
+    for (const key in table) {
+        if (!Object.prototype.hasOwnProperty.call(table, key)) continue;
+        if (_sameExamNumber(key, studentNumber)) return true;
+    }
+    return false;
 }
 
 let GITHUB_REPO = 'm';
@@ -3482,6 +3870,21 @@ function goToPage(pageId) {
         page.style.display = 'none';
     });
     document.getElementById(pageId).style.display = 'block';
+    // SURGICAL FIX: the student list popup closes when leaving data entry.
+    if (pageId !== 'dataEntryPage') closeStudentListPopup();
+    // SURGICAL FIX: every way of reaching the section page also refreshes the
+    // Re-access Setup button, so it appears as soon as Set-Up ticks it.
+    if (pageId === 'sectionSelectorPage') applyReaccessButtonState();
+}
+
+// One place decides whether the red Re-access Setup button belongs on the admin
+// page: it is completely hidden unless the File Uploads > Set-Up "Re-access
+// Set-Up" hide switch has been unticked.
+function applyReaccessButtonState() {
+    var btn = document.getElementById('reaccessSetupBtn');
+    if (!btn) return;
+    var shown = !!(currentConfig && currentConfig.hideReaccessSetup === false);
+    btn.style.display = shown ? 'block' : 'none';
 }
 
 function getSubjectShortName(fullName) {
@@ -4226,10 +4629,8 @@ async function initializeConfig(token) {
         var voiceBtn = document.getElementById('voiceStartStopBtn');
         if (voiceBtn) voiceBtn.style.display = 'none';
     }
-    if (currentConfig.hideReaccessSetup) {
-        var reaccessBtn = document.getElementById('reaccessSetupBtn');
-        if (reaccessBtn && _setupDoneOnce) reaccessBtn.style.display = 'none';
-    }
+    // The Re-access Setup button follows the same Set-Up switch as the box.
+    applyReaccessButtonState();
     // SURGICAL FIX: admin page setup box stays disabled unless enabled in File Uploads > Set-Up
     applyAdminSetupBoxState();
 }
@@ -4263,7 +4664,7 @@ async function generateStudentPasswords() {
         alert('Authorization Code required. Please enter it in Admin Dashboard.');
         return;
     }
-    if (!confirm('Generate unique 4-digit passwords for ALL students in ' + form.toUpperCase().replace('FORM', 'Form ') + '? This will overwrite existing passwords for this class.')) {
+    if (!await _confirmDialog('Generate unique 4-digit passwords for ALL students in ' + form.toUpperCase().replace('FORM', 'Form ') + '? This will overwrite existing passwords for this class.')) {
         return;
     }
     showLoading();
@@ -4411,7 +4812,7 @@ async function resetStudentPasswords() {
         alert('Authorization Code required. Please enter it in Admin Dashboard.');
         return;
     }
-    if (!confirm('Reset ALL passwords for ' + form.toUpperCase().replace('FORM', 'Form ') + ' to default 000?\n\nStudents will use 000 to access their results until new passwords are generated.')) {
+    if (!await _confirmDialog('Reset ALL passwords for ' + form.toUpperCase().replace('FORM', 'Form ') + ' to default 000?\n\nStudents will use 000 to access their results until new passwords are generated.')) {
         return;
     }
     showLoading();
@@ -4475,7 +4876,7 @@ async function handleSaveConfig() {
         stampEnabled: document.getElementById('stampToggleCheckbox').checked,
         uploadToggles: currentConfig.uploadToggles || {},
         adminSetupEntryEnabled: currentConfig.adminSetupEntryEnabled === true,
-        hideReaccessSetup: currentConfig.hideReaccessSetup || false
+        hideReaccessSetup: currentConfig.hideReaccessSetup !== false
     };
 
     ALL_CLASSES.forEach(form => {
@@ -4651,7 +5052,7 @@ async function deleteCSV() {
     const [fileName, sha] = selectedValue.split('|');
     const formKey = fileName.replace('.csv', '');
 
-    if (!confirm(`Are you sure you want to delete ${fileName}? This action cannot be undone.`)) {
+    if (!await _confirmDialog(`Are you sure you want to delete ${fileName}? This action cannot be undone.`)) {
         return;
     }
 
@@ -4764,6 +5165,7 @@ async function submitAndSaveScores() {
 
             updateLoadingPercent(100);
             hideLoading();
+            alert('Wow saved successfully', 'success');
         }
 
     } catch (error) {
@@ -4783,7 +5185,7 @@ async function deleteScore() {
         return;
     }
 
-    if (!confirm(`Clear score for ${studentNumber} in ${subject}?`)) {
+    if (!await _confirmDialog(`Clear score for ${studentNumber} in ${subject}?`)) {
         return;
     }
 
@@ -5066,13 +5468,9 @@ async function openAdminLogin() {
         if (tokenExists) _setupDoneOnce = true;
     }
     var setupBtn = document.getElementById('setupWizardBtn');
-    var reaccessBtn = document.getElementById('reaccessSetupBtn');
     if (setupBtn) setupBtn.style.display = _setupDoneOnce ? 'none' : 'block';
-    if (reaccessBtn) {
-        // Respect saved toggle state from config, default to visible if setup done
-        var hidden = currentConfig && currentConfig.hideReaccessSetup;
-        reaccessBtn.style.display = (_setupDoneOnce && !hidden) ? 'block' : 'none';
-    }
+    // Respect the saved toggle state from config, default to visible if setup done
+    applyReaccessButtonState();
     goToPage('adminLoginPage');
 }
 
@@ -5091,28 +5489,71 @@ async function verifyAdmin() {
         // LOGIN FLOW: Fetch encrypted token from GitHub → Decrypt → Inject
         // ============================================================
         
-        // Step 1: Fetch the encrypted token from GitHub
-        var encryptedSource = _sessionEncryptedToken || null;
-        if (!encryptedSource) {
-            var fetched = await fetchEncryptedTokenFromGitHub();
-            if (!fetched) {
+        // Step 1: the encrypted token can live in the DAY repo or in the ODL
+        // repo, so both are tried with the typed password. This keeps one admin
+        // password working after any logout, login or section change.
+        var candidates = [];
+        if (_sessionEncryptedToken) candidates.push({ encrypted: _sessionEncryptedToken, repo: GITHUB_REPO });
+        var sectionRepos = GITHUB_REPO === 'm1' ? ['m1', 'm'] : ['m', 'm1'];
+        sectionRepos.forEach(function (repo) {
+            var already = candidates.some(function (c) { return c.repo === repo; });
+            if (!already) candidates.push({ encrypted: null, repo: repo });
+        });
+
+        var token = null;
+        var encryptedSource = null;
+        var usedRepo = null;
+        var encryptedFound = false;
+        var rejectedStatus = null;
+
+        for (var ci = 0; ci < candidates.length; ci++) {
+            var candidate = candidates[ci];
+            var candidateSource = candidate.encrypted;
+            if (!candidateSource) {
+                var fetched = await fetchEncryptedTokenFromRepo(candidate.repo);
+                if (!fetched) continue;
+                candidateSource = fetched.encrypted;
+            }
+            if (!candidateSource) continue;
+            encryptedFound = true;
+
+            var candidateToken = null;
+            try {
+                candidateToken = await decryptToken(candidateSource, password);
+            } catch (decryptErr) {
+                continue; // this copy of the token is not locked with this password
+            }
+
+            // Step 2: Validate the decrypted token against GitHub API
+            var validation = await fetch('https://api.github.com/user', {
+                headers: { 'Authorization': 'Bearer ' + candidateToken, 'Accept': 'application/vnd.github.v3+json' }
+            });
+            if (!validation.ok) {
+                rejectedStatus = validation.status;
+                continue; // this copy of the token is no longer valid
+            }
+
+            token = candidateToken;
+            encryptedSource = candidateSource;
+            usedRepo = candidate.repo;
+            break;
+        }
+
+        if (!token) {
+            if (!encryptedFound) {
                 throw new Error('No encrypted token found on GitHub. Please click "First-Time Setup" to configure your token.');
             }
-            encryptedSource = fetched.encrypted;
+            if (rejectedStatus) {
+                throw new Error('GitHub rejected the token (HTTP ' + rejectedStatus + '). Invalid or expired.');
+            }
+            throw new Error('Incorrect password.');
         }
 
-        // Step 2: Decrypt the token using the password
-        var token = await decryptToken(encryptedSource, password);
+        // Keep the active section in step with the repo the token came from.
+        if (usedRepo === 'm1') setActiveSection('ODL');
+        else if (usedRepo === 'm') setActiveSection('DAY');
 
-        // Step 3: Validate the decrypted token against GitHub API
-        var validation = await fetch('https://api.github.com/user', {
-            headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github.v3+json' }
-        });
-        if (!validation.ok) {
-            throw new Error('GitHub rejected the token (HTTP ' + validation.status + '). Invalid or expired.');
-        }
-
-        // Step 4: INJECT TOKEN — make it available to all functions
+        // Step 3: INJECT TOKEN — make it available to all functions
         _decryptedGitHubToken = token;
         _isLoggedIn = true;
         _sessionEncryptedToken = encryptedSource; // Cache for session
@@ -5120,16 +5561,20 @@ async function verifyAdmin() {
         // Step 5: Hide the orange button and show the red re-access button
         _setupDoneOnce = true;
         var setupBtn = document.getElementById('setupWizardBtn');
-        var reaccessBtn = document.getElementById('reaccessSetupBtn');
         if (setupBtn) setupBtn.style.display = 'none';
-        if (reaccessBtn) {
-            var hidden = currentConfig && currentConfig.hideReaccessSetup;
-            reaccessBtn.style.display = hidden ? 'none' : 'block';
-        }
+        applyReaccessButtonState();
 
-        // Step 6: Load config and enter admin dashboard
-        await initializeConfig(token);
-        goToPage('sectionSelectorPage');
+        // Step 6: Load config and enter admin dashboard. A config hiccup must not
+        // throw the admin back out after a successful password check.
+        try {
+            await initializeConfig(token);
+        } catch (configErr) {
+            console.warn('Config load after login failed:', configErr);
+            try { await initializeConfig(null); } catch (configErr2) { /* keep going */ }
+        }
+        // SURGICAL FIX: the DAY / ODL page now lies under the EXAM MANAGEMENT
+        // SYSTEM page, so login lands on the EXAM MANAGEMENT SYSTEM page.
+        goToPage('adminHomePage');
 
     } catch (e) {
         console.error('Login failed:', e);
@@ -5148,9 +5593,8 @@ async function verifyAdmin() {
         }
         // On failure: show orange button only if setup has never been done, hide red button
         var setupBtn = document.getElementById('setupWizardBtn');
-        var reaccessBtn = document.getElementById('reaccessSetupBtn');
         if (setupBtn) setupBtn.style.display = _setupDoneOnce ? 'none' : 'block';
-        if (reaccessBtn) reaccessBtn.style.display = _setupDoneOnce ? 'block' : 'none';
+        applyReaccessButtonState();
     }
 }
 
@@ -5164,23 +5608,66 @@ function normalizeClassEntry(raw) {
     return m ? 'form' + m[1] : '';
 }
 
+function _formLabel(form) {
+    const m = /^form([1-4])$/.exec(form || '');
+    return m ? ('Form ' + m[1]) : (form || '');
+}
+
+// The guiding words are shown INSIDE the text box (blue placeholder), never
+// below it. Everything that used to print under the card stays hidden.
+function _frontPageMessage(text) {
+    const box = document.getElementById('classEntryBox');
+    const container = document.getElementById('resultsStudentListContainer');
+    const listEl = document.getElementById('resultsStudentList');
+    const loadingEl = document.getElementById('resultsStudentListLoading');
+    if (loadingEl) loadingEl.style.display = 'none';
+    if (listEl) { listEl.innerHTML = ''; listEl.style.display = 'none'; }
+    if (container) container.style.display = 'none';
+    if (!box) return;
+    box.placeholder = text || _frontPageGuidance();
+}
+
+// What the box tells the student to do next, depending on the chosen class.
+function _frontPageGuidance() {
+    const sel = document.getElementById('selectedForm');
+    const label = _formLabel(sel ? sel.value : '');
+    return label ? (label + ': type exam number or name') : 'Type class, exam no. or name';
+}
+
 function onClassEntryInput() {
     var box = document.getElementById('classEntryBox');
     var sel = document.getElementById('selectedForm');
     if (!box || !sel) return;
-    var code = normalizeClassEntry(box.value);
+
+    var raw = box.value || '';
+
+    // A class code (1-4, F1-F4, Form 1-Form 4): select it and empty the box so
+    // the very same box is ready for the exam number or the name.
+    var code = normalizeClassEntry(raw);
     if (code) {
+        box.value = '';
+        _frontPageClearMatch();
         if (sel.value !== code) {
             sel.value = code;
             onResultsClassOrSchoolChange();
+        } else {
+            _frontPageMessage();
         }
-    } else if (sel.value) {
-        sel.value = '';
-        onResultsClassOrSchoolChange();
+        return;
     }
+
+    if (!raw.trim()) {
+        _frontPageClearMatch();
+        _frontPageMessage();
+        return;
+    }
+
+    // Anything else is the student lookup: exam number or name. With no class
+    // chosen yet, every class is searched.
+    _frontPageSearchAnyClass(raw, false);
 }
 
-function onClassEntryKeydown(event) {
+async function onClassEntryKeydown(event) {
     if (!(event.key === 'Enter' || event.keyCode === 13)) return;
     event.preventDefault();
     var box = document.getElementById('classEntryBox');
@@ -5189,16 +5676,51 @@ function onClassEntryKeydown(event) {
     var raw = (box.value || '').trim();
     if (!raw) return;
 
+    // A student is already shown: Enter asks for the Pin, exactly like View.
+    if (_frontPageMatchIndex !== null) {
+        viewSelectedResult();
+        return;
+    }
+
     var code = normalizeClassEntry(raw);
     if (code) {
-        if (sel.value !== code) sel.value = code;
-        onResultsClassOrSchoolChange();
+        box.value = '';
+        _frontPageClearMatch();
+        if (sel.value !== code) {
+            sel.value = code;
+            onResultsClassOrSchoolChange();
+        } else {
+            _frontPageMessage();
+        }
         return;
     }
 
     // Looks like a class was meant: say so instead of trying a password.
     if (/^[1-4]$/.test(raw) || /^(forms?|f)\b/i.test(raw)) {
         showFrontPagePopup('Class not found. Type 1-4 or Form 1-Form 4.');
+        return;
+    }
+
+    // A lookup is either an exam number (it always has a "/") or a name: text
+    // with letters and no digits. A name may be the whole name, a surname or a
+    // name typed only in part, and it is found whether the student is in DAY or
+    // in ODL, because both class lists are searched. A password has no letters
+    // unless it is a single word, so a single word is still tried as password.
+    var hasLetter = /[a-z]/i.test(raw);
+    var hasDigit = /[0-9]/.test(raw);
+    var isLookup = raw.indexOf('/') >= 0 || (hasLetter && !hasDigit);
+    if (isLookup) {
+        var mayBePassword = hasLetter && !hasDigit && raw.indexOf(' ') < 0;
+        // A single word is not explained as a miss yet: it may be the password.
+        var status = await _frontPageSearchAnyClass(raw, !mayBePassword, true);
+        if (_frontPageMatchIndex !== null) return; // the student's name is now in the box
+        if (mayBePassword) {
+            if (status === 'multi') {
+                showFrontPagePopup('More than one student matches. Type the full name or the exam number.');
+            } else {
+                frontPageAdminLogin();
+            }
+        }
         return;
     }
 
@@ -5223,6 +5745,8 @@ function frontPageAdminLogin() {
     // Hand the password to the existing admin login routine unchanged.
     field.value = pw;
     box.value = '';
+    _frontPageClearMatch();
+    _frontPageMessage();
 
     return verifyAdmin().then(function() {
         if (!_isLoggedIn) {
@@ -5323,6 +5847,39 @@ function toggleAdminSetupEntry() {
 function openAdminHome() {
     _stopRecognition(); // Deactivate mic when leaving any admin sub-page
     goToPage('adminHomePage');
+}
+
+// --- SURGICAL FIX: ADMIN FUNCTION DROP-DOWN ---
+// One drop-down button on the Admin Home page now controls access to every
+// admin function. Each option calls the same routine the old button called.
+function handleAdminFunctionChange(sel) {
+    var action = sel.value;
+    sel.value = ''; // back to the title so the same option can be picked again
+    if (!action) return;
+    switch (action) {
+        case 'dataEntry':
+            openDataEntryAuth();
+            break;
+        case 'classList':
+            openClassListPage();
+            break;
+        case 'fileUploads':
+            openUploadsAuth();
+            break;
+        case 'sheets':
+            openSheetsPage();
+            break;
+        case 'archivedReports':
+            var archivedBtn = document.getElementById('archivedReportsOpenBtn');
+            if (archivedBtn) archivedBtn.click();
+            break;
+        case 'changeSection':
+            goToPage('sectionSelectorPage');
+            break;
+        case 'logout':
+            backToInitialPage();
+            break;
+    }
 }
 
 // --- SETUP RE-ACCESS: Password-gated re-entry to setup wizard ---
@@ -5472,14 +6029,12 @@ function showSetUpWindow() {
         cb.style.cssText = 'width:22px;height:22px;cursor:pointer;accent-color:#1a2a6c;margin:0;';
 
         if (item.special === 'reaccess') {
-            // Inverted: unchecked = visible, checked = hidden
-            cb.checked = !!(currentConfig && currentConfig.hideReaccessSetup);
+            // Hide switch for the red Re-access Setup button on the admin page:
+            // ticked = completely hidden, unticked = shown.
+            cb.checked = !(currentConfig && currentConfig.hideReaccessSetup === false);
             cb.onchange = function() {
-                var reaccessBtn = document.getElementById('reaccessSetupBtn');
-                if (reaccessBtn && _setupDoneOnce) {
-                    // When unchecked (cb.checked=false) → visible; when checked (cb.checked=true) → hidden
-                    reaccessBtn.style.display = cb.checked ? 'none' : 'block';
-                }
+                if (currentConfig) currentConfig.hideReaccessSetup = cb.checked;
+                applyReaccessButtonState();
             };
         } else if (item.special === 'voiceEntry') {
             // Inverted: unchecked = visible (START button shown), checked = hidden (START button hidden)
@@ -5522,7 +6077,7 @@ function showSetUpWindow() {
             // Save Re-access toggle state to config
             var reaccessCb = document.getElementById('setupToggleReaccess');
             if (currentConfig) {
-                currentConfig.hideReaccessSetup = reaccessCb ? reaccessCb.checked : false;
+                currentConfig.hideReaccessSetup = reaccessCb ? reaccessCb.checked : true;
                 // Save section visibility states to config
                 currentConfig.uploadToggles = {};
                 var stampCb = document.getElementById('setupToggleStamp');
@@ -5585,7 +6140,7 @@ async function archiveExamData() {
     if (!form) { alert('Please select a Class.'); return; }
     if (!year) { alert('Please enter a Year.'); return; }
 
-    const confirmArchive = confirm(`Archive exam data for ${form.toUpperCase()} - Year ${year} - Term ${term}?\n\nThis will send a copy of the current data to the archive repository.`);
+    const confirmArchive = await _confirmDialog(`Archive exam data for ${form.toUpperCase()} - Year ${year} - Term ${term}?\n\nThis will send a copy of the current data to the archive repository.`);
     if (!confirmArchive) return;
 
     statusEl.textContent = 'Archiving...';
@@ -5698,7 +6253,7 @@ async function clearArchiveData() {
 
     const archiveFileName = `${form}_${year}_Term${term}.csv`;
 
-    if (!confirm(`WARNING: This will permanently delete the archived data for:\n\n${form.toUpperCase()} - Year ${year} - Term ${term}\n\nFile: ${archiveFileName}\n\nThis action cannot be undone. Continue?`)) {
+    if (!await _confirmDialog(`WARNING: This will permanently delete the archived data for:\n\n${form.toUpperCase()} - Year ${year} - Term ${term}\n\nFile: ${archiveFileName}\n\nThis action cannot be undone. Continue?`)) {
         return;
     }
 
@@ -6226,9 +6781,17 @@ function openDataEntryAuth() {
 
 // === RESULTS PAGE: Student list with password + View per row ===
 let _resultsStudentData = []; // cached student data for the selected class+school
+// Every student of every class, loaded once so a name or an exam number can be
+// typed before a class has been chosen.
+let _allFormsStudents = null;
+let _allFormsLoading = null;
 let _resultsSelectedSchool = null; // the school the user selected in the results dropdown
 let _resultsCurrentIdx = 0; // current position when displaying one student at a time
 let _portalLoadSeq = 0; // guards against overlapping class loads
+// The student found in the single front page box (index in _resultsStudentData)
+// and the name that box is showing. Empty until a student has been typed.
+let _frontPageMatchIndex = null;
+let _frontPageDisplayName = '';
 
 // Front page lookup: read the class list of one section.
 // Only that section's own current list is used; if the class has no list there,
@@ -6258,17 +6821,77 @@ async function _portalLoadSectionStudents(form, section) {
     return rows;
 }
 
+// Load every class (all four forms, DAY and ODL) once. Used only when no class
+// is chosen on the front page, so a name or exam number still finds its student.
+async function _loadAllFormsStudents() {
+    if (_allFormsStudents) return _allFormsStudents;
+    if (_allFormsLoading) return _allFormsLoading;
+    const previousSection = _activeSection;
+    _allFormsLoading = (async function () {
+        const merged = [];
+        let aborted = false;
+        for (const form of ['form1', 'form2', 'form3', 'form4']) {
+            if (aborted) break;
+            for (const section of ['DAY', 'ODL']) {
+                // A class chosen meanwhile takes over: stop loading every class.
+                if (document.getElementById('selectedForm').value) { aborted = true; break; }
+                let rows = [];
+                try {
+                    rows = await _portalLoadSectionStudents(form, section);
+                } catch (e) {
+                    rows = [];
+                }
+                (rows || []).forEach(function (s) {
+                    const row = Object.assign({}, s);
+                    row.__section = section;
+                    row.__form = form;
+                    merged.push(row);
+                });
+            }
+        }
+        try { _switchToSection(previousSection); } catch (e) {}
+        merged.sort(function (a, b) {
+            const examA = String(a["Exam Number"] || '').trim();
+            const examB = String(b["Exam Number"] || '').trim();
+            return examA.localeCompare(examB, undefined, { numeric: true, sensitivity: 'base' });
+        });
+        _allFormsLoading = null;
+        if (aborted) return null;
+        _allFormsStudents = merged;
+        return merged;
+    })();
+    return _allFormsLoading;
+}
+
+// A lookup when no class is chosen searches every class.
+async function _frontPageSearchAnyClass(typed, showMiss, allowPartial) {
+    const sel = document.getElementById('selectedForm');
+    if (sel && sel.value) { return _frontPageSearch(typed, showMiss, allowPartial); }
+    let rows = _allFormsStudents;
+    if (!rows) {
+        _frontPageMessage('Loading classes...');
+        rows = await _loadAllFormsStudents();
+        const box = document.getElementById('classEntryBox');
+        if (!sel || sel.value || !rows) return 'no-data'; // a class was chosen meanwhile
+        _frontPageMessage();
+        if (!box || (box.value || '').trim() !== String(typed || '').trim()) return 'no-data';
+    }
+    if (!sel || sel.value) return 'no-data';
+    _resultsStudentData = rows;
+    return _frontPageSearch(typed, showMiss, allowPartial);
+}
+
 async function onResultsClassOrSchoolChange() {
     const form = document.getElementById('selectedForm').value;
     const container = document.getElementById('resultsStudentListContainer');
     const listEl = document.getElementById('resultsStudentList');
     const loadingEl = document.getElementById('resultsStudentListLoading');
-    const searchEl = document.getElementById('resultsStudentSearch');
 
     if (!form) {
         container.style.display = 'none';
         _resultsStudentData = [];
         _resultsSelectedSchool = null;
+        _frontPageClearMatch();
         return;
     }
 
@@ -6276,8 +6899,9 @@ async function onResultsClassOrSchoolChange() {
     _resultsCurrentIdx = 0;
     container.style.display = 'block';
     listEl.innerHTML = '';
-    loadingEl.style.display = 'block';
-    searchEl.value = '';
+    listEl.style.display = 'none';
+    loadingEl.style.display = 'none';
+    _frontPageMessage('Loading ' + _formLabel(form) + '...');
 
     // No school is chosen on the front page any more: load this class from BOTH
     // sections (DAY and ODL), tag every student with its section, then show them
@@ -6307,9 +6931,11 @@ async function onResultsClassOrSchoolChange() {
     }
 
     if (merged.length === 0) {
-        listEl.innerHTML = '<p style="padding:10px;text-align:center;color:#e74c3c;font-size:0.85em;">No students found for this class.</p>';
         loadingEl.style.display = 'none';
         _resultsStudentData = [];
+        _frontPageClearMatch();
+        _frontPageMessage();
+        showFrontPagePopup('No students found for ' + _formLabel(form) + '.');
         return;
     }
 
@@ -6321,116 +6947,252 @@ async function onResultsClassOrSchoolChange() {
     });
 
     loadingEl.style.display = 'none';
+    // No name is shown just because a class was chosen: the box only displays a
+    // name once the student has actually typed the exam number or the name.
+    _frontPageMessage();
     renderResultsStudentList();
 }
 
-function _getFilteredResultsStudents() {
-    const searchTerm = (document.getElementById('resultsStudentSearch').value || '').trim().toLowerCase();
-    let filtered = _resultsStudentData;
-    if (searchTerm) {
-        // An exact exam number identifies its student before partial/name matches.
-        const exactExamMatch = _resultsStudentData.filter(s =>
-            String(s["Exam Number"] || '').trim().toLowerCase() === searchTerm);
-        if (exactExamMatch.length) {
-            // Same number can exist in both DAY and ODL: show the section that the
-            // exam number itself points to first (J0 = DAY, J8 = ODL).
-            const preferredSection = _detectSection(searchTerm);
-            if (preferredSection && exactExamMatch.length > 1) {
-                return exactExamMatch.slice().sort(function (a, b) {
-                    return (a.__section === preferredSection ? 0 : 1) - (b.__section === preferredSection ? 0 : 1);
+// A number only counts when it is complete: every digit of the stored number has
+// been typed. Only the letter prefix and leading zeros may differ (M047/001 and
+// M0047/001 are the same student), a missing digit is never a match.
+function _completeExamKey(value) {
+    return String(value == null ? '' : value).replace(/[^0-9]/g, '').replace(/^0+/, '');
+}
+
+// The words of a name, with apostrophes, quotes, full stops, hyphens and any
+// other mark turned into a plain space.
+function _nameWords(value) {
+    return String(value == null ? '' : value)
+        .toLowerCase()
+        // Apostrophes and quotes are glued away, so NG'ANJO stays one word, but
+        // any other mark (full stop, hyphen, comma, slash) becomes a space.
+        .replace(/['\u2018\u2019\u02bc\u00b4`"]/g, '')
+        .replace(/[^a-z0-9\u00c0-\u024f]+/g, ' ')
+        .trim()
+        .split(' ')
+        .filter(function (w) { return w.length > 0; });
+}
+
+function _nameKey(value) {
+    return _nameWords(value).join('');
+}
+
+// The whole name has to be typed, but it is matched on its letters alone: the
+// punctuation and spacing used, the capitals, and the order of the names do not
+// matter (NGANJO MERCY, NG'ANJO MERCY and Mercy Ng'anjo are one student).
+function _sameFullName(a, b) {
+    const ka = _nameKey(a);
+    const kb = _nameKey(b);
+    if (!ka || !kb) return false;
+    if (ka === kb) return true;
+    const words = _nameWords(a);
+    const reversed = words.slice().reverse().join('');
+    if (reversed && reversed === kb) return true;
+    // A stored middle initial (CHIPHIKO J. ALEX) may be left out, as long as at
+    // least two real names are still typed (a surname on its own is not enough).
+    const longWords = words.filter(function (w) { return w.length > 1; });
+    if (longWords.length >= 2 && longWords.length < words.length) {
+        if (longWords.join('') === kb) return true;
+        if (longWords.slice().reverse().join('') === kb) return true;
+    }
+    return false;
+}
+
+// Find the student whose complete number, or complete name, was typed.
+function _frontPageLookup(typed, allowPartial) {
+    const term = (typed || '').trim();
+    if (!term) return { exam: [], name: [], namePart: [], partial: 0 };
+    const lower = term.toLowerCase();
+
+    // Exam number: nothing is shown until its last digit has been typed.
+    const typedKey = _completeExamKey(term);
+    let exam = typedKey ? _resultsStudentData.filter(function (s) {
+        return _completeExamKey(s["Exam Number"]) === typedKey;
+    }) : [];
+    if (exam.length > 1) {
+        // The same number written in two lists: the exact spelling wins.
+        const exact = exam.filter(s => (s["Exam Number"] || '').trim().toLowerCase() === lower);
+        if (exact.length) exam = exact;
+    }
+
+    // Name: nothing is shown until its last letter has been typed.
+    const name = _resultsStudentData.filter(s => _sameFullName(s["STUDENT'S NAME"], term));
+
+    // SURGICAL FIX: a name may also be typed only in part (a surname, a first
+    // name, or one word short). Every word typed has to begin a word of the
+    // stored name, in any order, and each typed word needs 2 letters. The list
+    // already holds DAY and ODL students together, so a name of either section
+    // is found here. Only text with letters is matched, never an exam number.
+    let namePart = [];
+    if (allowPartial && !/[0-9]/.test(term) && term.indexOf('/') < 0) {
+        const typedWords = _nameWords(term);
+        const usable = typedWords.length > 0 && typedWords.every(function (w) { return w.length >= 2; });
+        if (usable) {
+            namePart = _resultsStudentData.filter(function (s) {
+                const words = _nameWords(s["STUDENT'S NAME"]);
+                if (!words.length) return false;
+                return typedWords.every(function (t) {
+                    return words.some(function (w) { return w.indexOf(t) === 0; });
                 });
-            }
-            return exactExamMatch;
-        }
-        filtered = _resultsStudentData.filter(s => {
-            const name = (s["STUDENT'S NAME"] || '').trim().toLowerCase();
-            const examNo = (s["Exam Number"] || '').trim().toLowerCase();
-            return name.includes(searchTerm) || examNo.includes(searchTerm);
-        });
-        if (filtered.length === 0) {
-            // Last resort, ODL numbers only: the same ODL number can be stored
-            // with a different letter prefix (J8... / M8...), so compare digits.
-            // An exact digit match keeps this from picking the wrong student.
-            const typedDigits = searchTerm.replace(/\D/g, '');
-            const looksOdl = /^[jm]?8/.test(searchTerm.trim());
-            if (looksOdl && typedDigits) {
-                filtered = _resultsStudentData.filter(s =>
-                    String(s["Exam Number"] || '').replace(/\D/g, '') === typedDigits);
-            }
+            });
         }
     }
-    return filtered;
+
+    let partial = 0;
+    const typedName = _nameKey(term);
+    _resultsStudentData.forEach(function (s) {
+        const n = _nameKey(s["STUDENT'S NAME"]);
+        const e = (s["Exam Number"] || '').trim().toLowerCase();
+        if ((typedName && n.indexOf(typedName) >= 0) || e.indexOf(lower) >= 0) partial++;
+    });
+    return { exam: exam, name: name, namePart: namePart, partial: partial };
+}
+
+// The front page shows one student at a time: the name is written in the single
+// text box and the Pin box + View button appear at its end.
+function _frontPageShowPinView(show) {
+    const btn = document.getElementById('frontPageViewBtn');
+    if (btn) {
+        btn.style.display = show ? 'inline-block' : 'none';
+        if (!show) btn.dataset.studentIndex = '';
+    }
+}
+
+function _frontPageClearMatch() {
+    _frontPageMatchIndex = null;
+    _frontPageDisplayName = '';
+    const box = document.getElementById('classEntryBox');
+    if (box) {
+        box.style.backgroundColor = '';
+        box.style.fontWeight = '';
+    }
+    _frontPageShowPinView(false);
+}
+
+// Back from a report: the box is emptied and its guiding words come back, so the
+// next student can be typed straight in. The chosen class stays selected.
+function _resetFrontPageEntry() {
+    const box = document.getElementById('classEntryBox');
+    const sel = document.getElementById('selectedForm');
+    if (box) box.value = '';
+    _frontPageClearMatch();
+    _frontPageMessage();
+}
+
+function _setFrontPageStudentRow(name, studentIndex) {
+    // Kept for the existing call sites: an empty name clears the match, a name
+    // puts that student in the single box.
+    if (!name) {
+        _frontPageClearMatch();
+        return;
+    }
+    if (studentIndex === null || studentIndex === undefined || studentIndex === '') return;
+    const student = _resultsStudentData[parseInt(studentIndex, 10)];
+    if (student) _setFrontPageMatch(student);
+}
+
+function _setFrontPageMatch(student) {
+    const box = document.getElementById('classEntryBox');
+    if (!box || !student) return;
+    const idx = _resultsStudentData.indexOf(student);
+    _frontPageMatchIndex = idx;
+    _frontPageDisplayName = (student["STUDENT'S NAME"] || '').trim();
+    // The same box now displays the name it found.
+    box.value = _frontPageDisplayName;
+    box.style.backgroundColor = '#FFE9EF';
+    box.style.fontWeight = '400'; // the name is shown plain, never bold
+    _frontPageShowPinView(true);
+    const btn = document.getElementById('frontPageViewBtn');
+    if (btn) btn.dataset.studentIndex = String(idx);
+}
+
+// Look the typed text up and show the result. showMiss decides whether a miss
+// is explained (it is explained on Enter, not on every keystroke). allowPartial
+// lets a name that is typed only in part find its student (on Enter).
+// Returns 'match', 'multi', 'miss', 'no-data' or 'empty'.
+function _frontPageSearch(typed, showMiss, allowPartial) {
+    const term = (typed || '').trim();
+    if (!term) {
+        _frontPageClearMatch();
+        _frontPageMessage();
+        return 'empty';
+    }
+    if (_resultsStudentData.length === 0) {
+        _frontPageClearMatch();
+        if (showMiss) showFrontPagePopup('Type the class first (1-4 or Form 1-Form 4), then the exam number.');
+        return 'no-data';
+    }
+
+    const found = _frontPageLookup(term, allowPartial);
+    let candidates = found.exam.length ? found.exam : found.name;
+    // No complete name yet: on Enter a partly typed name is accepted too.
+    if (candidates.length === 0 && allowPartial && found.namePart) candidates = found.namePart;
+
+    if (candidates.length === 1) {
+        _setFrontPageMatch(candidates[0]);
+        return 'match';
+    }
+    if (candidates.length > 1) {
+        _frontPageClearMatch();
+        if (showMiss) {
+            const chosenForm = document.getElementById('selectedForm').value;
+            if (chosenForm) {
+                showFrontPagePopup('More than one student matches. Type the full name or the exam number.');
+            } else {
+                showFrontPagePopup('That name or number is in more than one class. Type the class first (1-4).');
+            }
+        }
+        return 'multi';
+    }
+
+    // Nothing complete yet: no name is shown and nothing is printed outside the
+    // box. Enter explains the miss in the usual popup.
+    _frontPageClearMatch();
+    if (showMiss) {
+        const form = document.getElementById('selectedForm').value;
+        if (found.partial > 0) {
+            showFrontPagePopup('Type the full name or the exam number to see the student.');
+        } else {
+            showFrontPagePopup('No matching student in ' + (_formLabel(form) || 'this class') + '.');
+        }
+    }
+    return 'miss';
 }
 
 function renderResultsStudentList() {
-    const listEl = document.getElementById('resultsStudentList');
-    const searchBox = document.getElementById('resultsStudentSearch');
-    const typed = (searchBox && searchBox.value ? searchBox.value : '').trim();
+    // There is no separate list any more: the single box shows the name.
+    const box = document.getElementById('classEntryBox');
+    const term = box ? (box.value || '').trim() : '';
+    if (!term) return; // a freshly loaded class must keep its own hint
+    _frontPageSearch(term, false);
+}
 
-    // Selecting a class must not reveal any name: a student row is only built
-    // once something has actually been searched for.
-    if (!typed) {
-        _resultsCurrentIdx = 0;
-        listEl.innerHTML = '<p style="padding:10px;text-align:center;color:#7f8c8d;font-size:0.85em;">Type a name or exam number to search.</p>';
+async function viewSelectedResult() {
+    const viewBtn = document.getElementById('frontPageViewBtn');
+    let idx = (viewBtn && viewBtn.dataset) ? viewBtn.dataset.studentIndex : '';
+    if ((idx === '' || idx === undefined || idx === null) && _frontPageMatchIndex !== null) {
+        idx = String(_frontPageMatchIndex);
+    }
+    if (idx === '' || idx === undefined || idx === null) {
+        showFrontPagePopup('Search for a student first.');
         return;
     }
-
-    const filtered = _getFilteredResultsStudents();
-
-    if (filtered.length === 0) {
-        listEl.innerHTML = '<p style="padding:10px;text-align:center;color:#7f8c8d;font-size:0.85em;">No matching students found.</p>';
-        return;
-    }
-
-    // Clamp index
-    if (_resultsCurrentIdx >= filtered.length) _resultsCurrentIdx = filtered.length - 1;
-    if (_resultsCurrentIdx < 0) _resultsCurrentIdx = 0;
-
-    const student = filtered[_resultsCurrentIdx];
-    const origIndex = _resultsStudentData.indexOf(student);
-    const name = (student["STUDENT'S NAME"] || '').trim();
-    const examNo = (student["Exam Number"] || '').trim();
-
-    let html = '';
-    // Retain the existing spacing without showing student-counter numbers.
-    html += '<div aria-hidden="true" style="display:flex;align-items:center;justify-content:center;padding:4px 0;">';
-    html += '  <span style="font-size:0.85em;color:#555;">&nbsp;</span>';
-    html += '</div>';
-
-    // Single student row: name + pin input + View button
-    html += '<div style="display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid #eee;flex-wrap:nowrap;">';
-    const safeName = name.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    html += '  <input type="text" readonly aria-label="Student name" value="' + safeName + '" style="flex:1 1 auto;min-width:0;width:0;max-width:none;margin:0;padding:8px 6px;border:1px solid transparent;outline:none;box-shadow:none;border-radius:6px;background-color:#98FB9;color:#333;text-align:left;font-size:16px;text-overflow:ellipsis;">';
-    html += '  <input type="text" id="rpw_' + origIndex + '" inputmode="numeric" maxlength="4" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Pin" style="-webkit-text-security:disc;text-security:disc;font-size:16px;width:70px;min-width:60px;padding:8px 6px;border:1px solid #cc6600;border-radius:6px;background-color:#98FB9;color:#333;text-align:center;flex:0 0 auto;">';
-    html += '  <button onclick="viewResultForRow(' + origIndex + ')" style="display:inline-block;width:auto;max-width:none;margin-top:0;padding:8px 16px;font-size:0.95em;font-weight:600;white-space:nowrap;flex:0 0 auto;">View</button>';
-    html += '</div>';
-
-    listEl.innerHTML = html;
+    // No Pin box on the card: pressing View opens the popup text box that asks
+    // for the Pin, then opens the report with it.
+    const password = await showPasswordModal('Enter the Pin to view results:');
+    if (password === null) return;
+    return viewResultForRow(parseInt(idx, 10), password);
 }
 
-function navResultsStudent(direction) {
-    const filtered = _getFilteredResultsStudents();
-    if (filtered.length === 0) return;
-    _resultsCurrentIdx += direction;
-    if (_resultsCurrentIdx < 0) _resultsCurrentIdx = 0;
-    if (_resultsCurrentIdx >= filtered.length) _resultsCurrentIdx = filtered.length - 1;
-    renderResultsStudentList();
-}
-
-function filterResultsStudentList() {
-    _resultsCurrentIdx = 0;
-    renderResultsStudentList();
-}
-
-async function viewResultForRow(studentIndex) {
+async function viewResultForRow(studentIndex, passwordOverride) {
     const student = _resultsStudentData[studentIndex];
     if (!student) {
         showFrontPagePopup('Student not found.');
         return;
     }
     const examNo = (student["Exam Number"] || '').trim().toUpperCase();
-    const pwInput = document.getElementById('rpw_' + studentIndex);
-    const password = pwInput ? pwInput.value.trim() : '';
+    const password = (passwordOverride == null ? '' : String(passwordOverride)).trim();
 
     if (!password) {
         showFrontPagePopup('Please enter your password.');
@@ -6441,6 +7203,12 @@ async function viewResultForRow(studentIndex) {
     document.getElementById('studentNumberInput').value = examNo;
     document.getElementById('passwordInput').value = password;
 
+    // A student found before a class was chosen is opened in their own class.
+    if (student.__form) {
+        const formSel = document.getElementById('selectedForm');
+        if (formSel && formSel.value !== student.__form) formSel.value = student.__form;
+    }
+
     // No school is selected on the front page: open the report from the section
     // this student was loaded from (fallback: exam-number prefix, then current).
     const studentSection = student.__section || _detectSection(examNo) || _activeSection;
@@ -6449,8 +7217,6 @@ async function viewResultForRow(studentIndex) {
 
     await loadResults(true);
 
-    // Clear the password field after attempt
-    if (pwInput) pwInput.value = '';
 }
 
 // SURGICAL FIX - Password logic when disabled
@@ -6505,11 +7271,39 @@ async function loadResults(isStudentPortal) {
 
                 if (!sectionUnlocked) continue;
 
-                const studentPw = currentConfig.studentPasswords && currentConfig.studentPasswords[form] && currentConfig.studentPasswords[form][studentNumber];
-                if (studentPw && password === (studentPw + '').trim()) {
+                const studentPw = _findStudentPassword(form, studentNumber);
+                if (studentPw !== null && studentPw !== undefined && String(studentPw).trim() !== '' && password === String(studentPw).trim()) {
                     passwordMatched = true;
                     matchedSection = section;
                     break;
+                }
+            }
+
+            // Students whose password was never generated (added to the class list
+            // after the last password run) can still open their progress report
+            // with the app's default password 000, in DAY as well as ODL.
+            if (!passwordMatched && password === '000') {
+                for (const section of sectionsToTry) {
+                    _switchToSection(section);
+                    await initializeConfig(null);
+
+                    const sectionUnlocked = section === 'DAY'
+                        ? currentConfig.dayPasswordEnabled !== false
+                        : currentConfig.odlPasswordEnabled !== false;
+                    if (!sectionUnlocked) continue;
+
+                    let rows = [];
+                    try {
+                        rows = (await fetchClassData(form)) || [];
+                    } catch (e) {
+                        rows = [];
+                    }
+                    const inClassList = rows.some(s => _sameExamNumber(s["Exam Number"], studentNumber));
+                    if (inClassList && !_studentHasPasswordRecord(form, studentNumber)) {
+                        passwordMatched = true;
+                        matchedSection = section;
+                        break;
+                    }
                 }
             }
 
@@ -6537,13 +7331,17 @@ async function loadResults(isStudentPortal) {
             return;
         }
 
-        const student = data.find(s => (s["Exam Number"] + '').trim().toUpperCase() === studentNumber);
+        const student = data.find(s => _sameExamNumber(s["Exam Number"], studentNumber));
 
         if (!student) {
             showFrontPagePopup('Incorrect exam number.');
             hideLoading();
             return;
         }
+
+        // Use the exam number exactly as it is stored in the class list, so every
+        // position/rank lookup below finds this student.
+        const reportExamNo = (student["Exam Number"] + '').trim();
 
         const studentsWithMetrics = [];
         for (const s of data) {
@@ -6566,7 +7364,7 @@ async function loadResults(isStudentPortal) {
 
         document.getElementById('reportStudentName').textContent = student["STUDENT'S NAME"] || '-';
         document.getElementById('reportForm').textContent = form.toUpperCase();
-        document.getElementById('reportExamNo').textContent = studentNumber;
+        document.getElementById('reportExamNo').textContent = reportExamNo;
         document.getElementById('reportTerm').textContent = currentConfig.term;
         document.getElementById('reportYear').textContent = currentConfig.year || '2025';
         document.getElementById('reportSex').textContent = student["Sex"] || '-';
@@ -6610,7 +7408,7 @@ async function loadResults(isStudentPortal) {
             const teacher = hasScore ? (currentConfig.teachers[form][subject] || DEFAULT_TEACHER) : '';
 
             const posMap = computeSubjectPositions(form, subject, data);
-            const subjectPos = hasScore ? (posMap[studentNumber] || '') : '';
+            const subjectPos = hasScore ? (posMap[reportExamNo] || '') : '';
 
             if (form === 'form1' || form === 'form2') {
                 remark = hasScore ? lowerFormRemarkFromGrade(grade) : '';
@@ -6652,7 +7450,7 @@ async function loadResults(isStudentPortal) {
         let overallRank = 'N/A';
         let positionNum = null;
         if (studentMetrics.rankable) {
-            const studentMetric = rankableStudents.find(s => s.examNo === studentNumber);
+            const studentMetric = rankableStudents.find(s => s.examNo === reportExamNo);
             if (studentMetric) {
                 positionNum = studentMetric.__pos;
                 overallRank = studentMetric.__pos;
@@ -6707,6 +7505,9 @@ function handleProgressBack() {
     }
     if (lastCallingPage === 'initialPage') {
         goToPage('initialPage');
+        // The report that was open is finished: empty the box and bring back its
+        // guiding words so a new student can be entered straight away.
+        _resetFrontPageEntry();
         // Refresh student list if class and school are already selected
         if (document.getElementById('selectedForm').value) {
             onResultsClassOrSchoolChange();
@@ -7163,6 +7964,214 @@ async function displayScoreSheet() {
 
     html += '</tbody></table>';
     wrapper.innerHTML = html;
+}
+
+// === CLASS LIST: read-only class sheet (Exam No, Name, Sex, scores 1-4) ===
+function openClassListPage() {
+    goToPage('classListPage');
+    document.getElementById('classListClassSelect').value = '';
+    document.getElementById('classListTableWrapper').innerHTML = '';
+    var title = document.getElementById('classListTitle');
+    title.textContent = '';
+    title.style.display = 'none';
+}
+
+function _classListFormLabel(form) {
+    return form.toUpperCase().replace('FORM', 'Form ');
+}
+
+async function displayClassList() {
+    var form = document.getElementById('classListClassSelect').value;
+    var wrapper = document.getElementById('classListTableWrapper');
+    var title = document.getElementById('classListTitle');
+    wrapper.innerHTML = '';
+    title.textContent = '';
+    title.style.display = 'none';
+    if (!form) return;
+
+    var data = [];
+    try {
+        data = (await fetchClassData(form)) || [];
+    } catch (e) {
+        data = [];
+    }
+
+    title.textContent = 'CLASS LIST - ' + _classListFormLabel(form);
+    title.style.display = 'block';
+
+    if (data.length === 0) {
+        wrapper.innerHTML = '<p>No data available.</p>';
+        return;
+    }
+
+    var html = '<table id="classListTable">' +
+        '<colgroup>' +
+        '<col class="clColExam"><col class="clColName"><col class="clColSex">' +
+        '<col class="clColScore"><col class="clColScore"><col class="clColScore"><col class="clColScore">' +
+        '</colgroup>' +
+        '<thead><tr>' +
+        '<th>Exam No</th>' +
+        '<th>Student\'s Name</th>' +
+        '<th>Sex</th>' +
+        '<th>1</th><th>2</th><th>3</th><th>4</th>' +
+        '</tr></thead><tbody>';
+
+    data.forEach(function (student) {
+        var examNo = student['Exam Number'] == null ? '' : String(student['Exam Number']);
+        var name = student["STUDENT'S NAME"] == null ? '' : String(student["STUDENT'S NAME"]);
+        var sex = student['Sex'] == null ? '' : String(student['Sex']);
+        html += '<tr>' +
+            '<td class="clExamNo">' + examNo + '</td>' +
+            '<td class="clStudentName">' + name + '</td>' +
+            '<td>' + sex + '</td>' +
+            '<td></td><td></td><td></td><td></td>' +
+            '</tr>';
+    });
+
+    html += '</tbody></table>';
+    wrapper.innerHTML = html;
+}
+
+var _classListStyledXLSX = null;
+var _classListStyledXLSXPromise = null;
+
+// Loads the style-capable spreadsheet writer only when a class list is saved,
+// and restores the page's normal XLSX object for every other export.
+function _loadClassListStyledXLSX() {
+    if (_classListStyledXLSX) return Promise.resolve(_classListStyledXLSX);
+    if (_classListStyledXLSXPromise) return _classListStyledXLSXPromise;
+    var originalXLSX = window.XLSX;
+    _classListStyledXLSXPromise = new Promise(function (resolve, reject) {
+        var s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js';
+        s.onload = function () {
+            _classListStyledXLSX = window.XLSX;
+            window.XLSX = originalXLSX;
+            resolve(_classListStyledXLSX);
+        };
+        s.onerror = function () {
+            window.XLSX = originalXLSX;
+            _classListStyledXLSXPromise = null;
+            reject(new Error('Style library failed to load.'));
+        };
+        document.head.appendChild(s);
+    });
+    return _classListStyledXLSXPromise;
+}
+
+function _writeClassListWorkbook(X, data, form) {
+    var ws = X.utils.aoa_to_sheet(data);
+
+    ws['!cols'] = [
+        { wch: 14 },
+        { wch: 32 },
+        { wch: 8 },
+        { wch: 6 },
+        { wch: 6 },
+        { wch: 6 },
+        { wch: 6 }
+    ];
+
+    // Thin borders on every cell of the class list table (header row + students).
+    var thin = { style: 'thin', color: { rgb: '000000' } };
+    var border = { top: thin, bottom: thin, left: thin, right: thin };
+    var range = X.utils.decode_range(ws['!ref']);
+    for (var R = 1; R <= range.e.r; R++) {
+        for (var C = range.s.c; C <= range.e.c; C++) {
+            var addr = X.utils.encode_cell({ r: R, c: C });
+            if (!ws[addr]) ws[addr] = { t: 's', v: '' };
+            ws[addr].s = { border: border };
+        }
+    }
+
+    var wb = X.utils.book_new();
+    X.utils.book_append_sheet(wb, ws, 'Class List');
+    X.writeFile(wb, 'Class List - ' + _classListFormLabel(form) + '.xlsx');
+}
+
+function saveClassListAsExcel() {
+    var form = document.getElementById('classListClassSelect').value;
+    var table = document.getElementById('classListTable');
+    if (!form || !table) {
+        alert('Please select a class first.');
+        return;
+    }
+
+    try {
+        var titleEl = document.getElementById('classListTitle');
+        var titleText = (titleEl && titleEl.textContent.trim()) || ('CLASS LIST - ' + _classListFormLabel(form));
+        var heads = Array.prototype.slice.call(table.tHead.rows[0].cells).map(function (c) {
+            return (c.textContent || '').trim();
+        });
+
+        var data = [[titleText], heads];
+        Array.prototype.slice.call(table.tBodies[0].rows).forEach(function (tr) {
+            data.push(Array.prototype.slice.call(tr.cells).map(function (td) {
+                return (td.textContent || '').replace(/\s+/g, ' ').trim();
+            }));
+        });
+
+        _loadClassListStyledXLSX().then(function (StyledXLSX) {
+            try {
+                _writeClassListWorkbook(StyledXLSX, data, form);
+            } catch (e) {
+                console.error('Class list Excel error:', e);
+                alert('Export failed. Please try again.');
+            }
+        }).catch(function () {
+            // Offline fallback: keep the plain export instead of failing.
+            try {
+                _writeClassListWorkbook(XLSX, data, form);
+            } catch (e) {
+                console.error('Class list Excel error:', e);
+                alert('Export failed. Please try again.');
+            }
+        });
+    } catch (e) {
+        console.error('Class list Excel error:', e);
+        alert('Export failed. Please try again.');
+    }
+}
+
+function printClassList() {
+    var form = document.getElementById('classListClassSelect').value;
+    var table = document.getElementById('classListTable');
+    if (!form || !table) {
+        alert('Please select a class first.');
+        return;
+    }
+
+    var styleId = 'classListPrintStyle';
+    var existing = document.getElementById(styleId);
+    if (existing) existing.remove();
+
+    var style = document.createElement('style');
+    style.id = styleId;
+    // Everything is wrapped in @media print, so the screen is never touched.
+    style.innerHTML = [
+        '@media print {',
+        '@page { size: A4 portrait; margin: 10mm; }',
+        'html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }',
+        'body * { visibility: hidden !important; }',
+        '#classListPage { visibility: visible !important; position: absolute !important; left: 0 !important; top: 0 !important; width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; background: #fff !important; box-shadow: none !important; border-radius: 0 !important; }',
+        '#classListPage #classListSheet, #classListPage #classListTitle, #classListPage #classListTableWrapper, #classListPage #classListTableWrapper table, #classListPage #classListTableWrapper thead, #classListPage #classListTableWrapper tbody, #classListPage #classListTableWrapper tr, #classListPage #classListTableWrapper th, #classListPage #classListTableWrapper td { visibility: visible !important; }',
+        '#classListPage h2, #classListPage > button, #classListPage > label, #classListPage > select, #classListPage .classListActions { display: none !important; visibility: hidden !important; }',
+        '#classListPage #classListTableWrapper { overflow: visible !important; width: auto !important; margin: 0 auto !important; }',
+        '#classListPage #classListTitle { display: block !important; font-size: 12pt !important; font-weight: 700 !important; color: #000 !important; margin: 0 0 6px 0 !important; }',
+        '#classListPage #classListTable { table-layout: fixed !important; width: 528px !important; max-width: none !important; margin: 0 auto !important; font-size: 10pt !important; }',
+        '#classListPage #classListTable th, #classListPage #classListTable td { border: 1px solid #000 !important; padding: 4px 3px !important; font-size: 10pt !important; }',
+        '#classListPage #classListTable th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }',
+        '#classListPage #classListTable thead { display: table-header-group !important; }',
+        '#classListPage #classListTable tr { page-break-inside: avoid !important; }',
+        '}'
+    ].join('\n');
+    document.head.appendChild(style);
+
+    setTimeout(function () { window.print(); }, 150);
+    setTimeout(function () {
+        var s = document.getElementById(styleId);
+        if (s) s.remove();
+    }, 1000);
 }
 
 // --- Grade sheet cached data for sort toggle ---
@@ -7821,8 +8830,8 @@ function manebLoadData() {
     manebShowStatus('Data loaded from local storage! Click "Analyze Data" to process it.', 'info');
 }
 
-function manebClearAll() {
-    if (!confirm('Are you sure you want to clear all data, teacher names, and results?')) return;
+async function manebClearAll() {
+    if (!await _confirmDialog('Are you sure you want to clear all data, teacher names, and results?')) return;
     document.getElementById('manebDataInput').value = '';
     MANEB_SUBJECTS.forEach(function(sub) { document.getElementById('manebTeacher_'+sub).value = ''; });
     document.getElementById('manebResultsSection').classList.remove('visible');
@@ -8037,6 +9046,9 @@ async function showStudentMarksList() {
     }
 
     // Voice mic now activates when user clicks "Show Voice Entry" button
+
+    // SURGICAL FIX: show the one-student-at-a-time score entry panel.
+    _singleEntryReset(form, subject);
 }
 
 function _isValidScore(v) {
@@ -8099,6 +9111,15 @@ function updateStudentScore(form, index, subject, value) {
     if (!_isValidScore(value)) { _playSound_RejectScore(); return; }
     if (currentClassData[form] && currentClassData[form][index]) {
         currentClassData[form][index][subject] = value.trim();
+
+        // SURGICAL FIX: keep the one-student panel's "Current score" line in step.
+        if (form === _singleForm && subject === _singleSubject && index === _singleIdx) {
+            var _curLine = document.getElementById('singleStudentCurrent');
+            if (_curLine) {
+                var _cv = (value === undefined || value === null) ? '' : String(value).trim();
+                _curLine.textContent = 'Current score: ' + (_cv === '' ? '—' : _cv);
+            }
+        }
         
         // AUTO-UPDATE MONITOR: Trigger refresh if the monitor select is set to this form
         const monitorSelect = document.getElementById('monitorClassSelect');
@@ -8127,9 +9148,199 @@ function updateStudentSN(form, index, value) {
 function filterStudentMarks(){
     const searchText = document.getElementById('dataSearchInput').value.toLowerCase();
     const rows = document.getElementById('dataEntryTableBody').getElementsByTagName('tr');
-    for (let row of rows) {
-        row.style.display = row.innerText.toLowerCase().includes(searchText) ? '' : 'none';
+    var firstVisible = -1;
+    for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        const show = row.innerText.toLowerCase().includes(searchText);
+        row.style.display = show ? '' : 'none';
+        if (show && firstVisible === -1) firstVisible = i;
     }
+    // SURGICAL FIX: typing in the search box also moves the one-student panel
+    // to the first matching student.
+    if (searchText.trim() !== '' && firstVisible >= 0) {
+        _singleIdx = firstVisible;
+        _singleRender();
+    }
+}
+
+// ============================================================
+// SURGICAL FIX: ONE-STUDENT-AT-A-TIME SCORE ENTRY
+// Scores are entered for one student at a time. When a score is entered the
+// box clears and the next student appears; Previous / Next move through the
+// class. The full list is still the same table and opens as a popup.
+// ============================================================
+var _singleForm = '';
+var _singleSubject = '';
+var _singleIdx = 0;
+var _singleAdvanceTimer = null;
+
+function _singleList() {
+    return (currentClassData && _singleForm && currentClassData[_singleForm]) ? currentClassData[_singleForm] : [];
+}
+
+function _singleIsLocked() {
+    return !!(currentConfig && currentConfig.locks && currentConfig.locks[_singleForm] && currentConfig.locks[_singleForm][_singleSubject]);
+}
+
+function _singleEntryReset(form, subject) {
+    var same = (form === _singleForm && subject === _singleSubject);
+    _singleForm = form;
+    _singleSubject = subject;
+    if (_singleAdvanceTimer) { clearTimeout(_singleAdvanceTimer); _singleAdvanceTimer = null; }
+    if (!same) _singleIdx = 0;
+    _singleRender();
+    _syncStudentListButton();
+}
+
+function _singleRender() {
+    var panel = document.getElementById('singleStudentPanel');
+    if (!panel) return;
+    var list = _singleList();
+    if (!list.length) { panel.classList.add('hidden'); return; }
+    if (_singleIdx >= list.length) _singleIdx = list.length - 1;
+    if (_singleIdx < 0) _singleIdx = 0;
+    panel.classList.remove('hidden');
+    var s = list[_singleIdx] || {};
+    document.getElementById('singleStudentCounter').textContent = 'Student ' + (_singleIdx + 1) + ' of ' + list.length;
+    document.getElementById('singleStudentExamNo').textContent = s["Exam Number"] || '';
+    document.getElementById('singleStudentName').textContent = s["STUDENT'S NAME"] || '';
+    var cur = (s[_singleSubject] === undefined || s[_singleSubject] === null) ? '' : String(s[_singleSubject]).trim();
+    document.getElementById('singleStudentCurrent').textContent = 'Current score: ' + (cur === '' ? '—' : cur);
+    var box = document.getElementById('singleStudentScore');
+    box.value = '';
+    box.dataset.prev = '';
+    if (_singleIsLocked()) {
+        box.readOnly = true;
+        box.style.background = '#f5f5f5';
+        box.style.color = '#999';
+        box.style.borderColor = '#e74c3c';
+    } else {
+        box.readOnly = false;
+        box.style.background = '#fce4ec';
+        box.style.color = '#c2185b';
+        box.style.borderColor = '#e91e8c';
+    }
+    var prev = document.getElementById('singlePrevBtn');
+    var next = document.getElementById('singleNextBtn');
+    if (prev) prev.disabled = (_singleIdx <= 0);
+    if (next) next.disabled = (_singleIdx >= list.length - 1);
+}
+
+function _singleFocusBox() {
+    var box = document.getElementById('singleStudentScore');
+    if (!box || box.readOnly) return;
+    try { box.focus(); box.select(); } catch (e) {}
+}
+
+function _singleCommitScore() {
+    var box = document.getElementById('singleStudentScore');
+    if (!box) return false;
+    var val = box.value.trim();
+    if (val === '' || !_isValidScore(val)) return false;
+    updateStudentScore(_singleForm, _singleIdx, _singleSubject, val);
+    var tableInput = document.getElementById('score_' + _singleIdx);
+    if (tableInput) tableInput.value = val;
+    box.value = '';
+    box.dataset.prev = '';
+    return true;
+}
+
+function _singleCommitAndAdvance() {
+    if (_singleAdvanceTimer) { clearTimeout(_singleAdvanceTimer); _singleAdvanceTimer = null; }
+    var list = _singleList();
+    if (!list.length) return;
+    _singleCommitScore();
+    if (_singleIdx < list.length - 1) {
+        _singleIdx++;
+        _singleRender();
+        _singleFocusBox();
+    } else {
+        _singleRender(); // last student: box cleared, saved score shown
+    }
+}
+
+function singleStudentStep(dir) {
+    if (_singleAdvanceTimer) { clearTimeout(_singleAdvanceTimer); _singleAdvanceTimer = null; }
+    var list = _singleList();
+    if (!list.length) return;
+    _singleCommitScore(); // keep a score typed but not moved on yet
+    var next = _singleIdx + dir;
+    if (next < 0) next = 0;
+    if (next > list.length - 1) next = list.length - 1;
+    _singleIdx = next;
+    _singleRender();
+    _singleFocusBox();
+}
+
+function singleStudentScoreKeydown(e) {
+    _onScoreKeydown(e);
+    if (e.keyCode === 13) {
+        e.preventDefault();
+        _singleCommitAndAdvance();
+    }
+}
+
+function singleStudentScoreInput(el) {
+    var v = el.value;
+    if (!_isValidScore(v)) {
+        el.value = el.dataset.prev || '';
+        _playSound_RejectScore();
+        return;
+    }
+    el.dataset.prev = v;
+    if (_singleAdvanceTimer) { clearTimeout(_singleAdvanceTimer); _singleAdvanceTimer = null; }
+    var t = v.trim();
+    if (t === '') return;
+    if (t === 'N' || t === 'X' || t === '-' || t === '100') { _singleCommitAndAdvance(); return; }
+    if (/^[0-9]{2}$/.test(t)) {
+        if (t === '10') {
+            // "10" may still become "100": give the third digit a moment.
+            _singleAdvanceTimer = setTimeout(function () {
+                _singleAdvanceTimer = null;
+                var box = document.getElementById('singleStudentScore');
+                if (box && box.value.trim() === '10') _singleCommitAndAdvance();
+            }, 800);
+            return;
+        }
+        _singleCommitAndAdvance();
+    }
+}
+
+function toggleStudentList() {
+    var panel = document.getElementById('studentMarksPanel');
+    if (!panel || panel.classList.contains('hidden')) {
+        alert('No students loaded. Select class and subject first.');
+        return;
+    }
+    if (panel.classList.contains('list-open')) {
+        closeStudentListPopup();
+        return;
+    }
+    panel.classList.add('list-open');
+    // If the class list was never built (no rows yet), build it now so the
+    // list opens complete, exactly as it used to appear after a selection.
+    var _body = document.getElementById('dataEntryTableBody');
+    if (_body && !_body.querySelector('tr')) {
+        var _f = document.getElementById('dataClassSelect');
+        var _s = document.getElementById('dataSubjectSelect');
+        if (_f && _s && _f.value && _s.value) { try { showStudentMarksList(); } catch (e) {} }
+    }
+    _syncStudentListButton();
+    try { panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
+}
+
+function _syncStudentListButton() {
+    var panel = document.getElementById('studentMarksPanel');
+    var btn = document.getElementById('singleShowListBtn');
+    if (!btn) return;
+    var open = !!(panel && !panel.classList.contains('hidden') && panel.classList.contains('list-open'));
+    btn.textContent = open ? 'Hide Student List' : 'Show Student List';
+}
+
+function closeStudentListPopup() {
+    var panel = document.getElementById('studentMarksPanel');
+    if (panel) panel.classList.remove('list-open');
+    _syncStudentListButton();
 }
 
 // ============================================================
@@ -9040,7 +10251,7 @@ async function deleteStudentFromList() {
             return;
         }
 
-        if (!confirm(`Replace "${studentName}" (${studentExamNo}) with "${replName}" (${replExamNo})?`)) return;
+        if (!await _confirmDialog(`Replace "${studentName}" (${studentExamNo}) with "${replName}" (${replExamNo})?`)) return;
 
         // Create replacement student keeping same position
         const newStudent = {};
@@ -9053,7 +10264,7 @@ async function deleteStudentFromList() {
         });
         classData[idx] = newStudent;
     } else {
-        if (!confirm(`Are you sure you want to permanently delete "${studentName}" (${studentExamNo}) from ${form.toUpperCase()}?`)) return;
+        if (!await _confirmDialog(`Are you sure you want to permanently delete "${studentName}" (${studentExamNo}) from ${form.toUpperCase()}?`)) return;
         classData.splice(idx, 1);
     }
 
@@ -9136,7 +10347,7 @@ async function generateAllProgressReports() {
         return;
     }
 
-    const confirmGen = confirm(`Generate and download ${data.length} progress reports for ${form.toUpperCase()}? \n\nNote: Your browser may ask for permission to download multiple files. Please allow it.`);
+    const confirmGen = await _confirmDialog(`Generate and download ${data.length} progress reports for ${form.toUpperCase()}? \n\nNote: Your browser may ask for permission to download multiple files. Please allow it.`);
     if (!confirmGen) return;
 
     showLoading();
@@ -9449,7 +10660,7 @@ async function removeStampFromConfig() {
         alert('Please enter your Authorization Code first.');
         return;
     }
-    if (!confirm('Remove the official stamp from reports?')) return;
+    if (!await _confirmDialog('Remove the official stamp from reports?')) return;
 
     showLoading();
     var newConfig = JSON.parse(JSON.stringify(currentConfig));
@@ -9646,7 +10857,7 @@ async function executeBatchPrint() {
     checked.forEach(cb => selectedIndices.push(parseInt(cb.getAttribute('data-idx'))));
     const selectedData = selectedIndices.map(i => _batchPrintClassData[i]);
 
-    const confirmPrint = confirm('Generate and print ' + selectedData.length + ' progress report(s) for ' + form.toUpperCase() + '?\n\nNote: Your browser may ask for permission to download multiple files. Please allow it.');
+    const confirmPrint = await _confirmDialog('Generate and print ' + selectedData.length + ' progress report(s) for ' + form.toUpperCase() + '?\n\nNote: Your browser may ask for permission to download multiple files. Please allow it.');
     if (!confirmPrint) return;
 
     showLoading();
@@ -9834,7 +11045,11 @@ async function executeBatchPrint() {
 <script>
 // --- UPDATED SUBJECT ENTRY MONITOR: AUTO-UPDATING COLUMNS ---
 async function openSubjectEntryMonitor() {
-    const form = document.getElementById('monitorClassSelect').value;
+    const monitorSel = document.getElementById('monitorClassSelect');
+    // The dark blue look belongs to the monitor's silent title line only, so it
+    // is dropped as soon as a real form is picked.
+    monitorSel.classList.toggle('monitorTitleOnly', !monitorSel.value);
+    const form = monitorSel.value;
     const container = document.getElementById('monitorTableContainer');
     if (!form) { 
         container.innerHTML = ''; 
@@ -9968,7 +11183,6 @@ async function refreshSubjectMonitor(form) {
     html += `</tbody></table>
     <div style="margin-top:12px;text-align:center;display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
         <button onclick="saveMonitorAsPdf()" style="background-color:#1a2a6c;color:white;border:none;padding:10px 24px;border-radius:8px;font-size:14px;font-weight:bold;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.2);">Save as PDF</button>
-        <button onclick="sendMonitorPdfToWhatsApp()" style="background-color:#25D366;color:white;border:none;padding:10px 24px;border-radius:8px;font-size:14px;font-weight:bold;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.2);">Send to WhatsApp as PDF</button>
     </div>
     <p style="font-size:10px; color:#7f8c8d; margin-top:5px;">*Monitor updates instantly as you type scores in the Data Entry section.</p>`;
     
@@ -10009,37 +11223,6 @@ async function saveMonitorAsPdf() {
         pdf.save('Realtime_Monitor.pdf');
     } catch (e) {
         alert('Error generating PDF: ' + e.message);
-    }
-}
-
-// --- SEND MONITOR PDF TO WHATSAPP ---
-async function sendMonitorPdfToWhatsApp() {
-    try {
-        const pdf = await captureMonitorPdf();
-        if (!pdf) return;
-        const pdfBlob = pdf.output('blob');
-        const pdfFile = new File([pdfBlob], 'Realtime_Monitor.pdf', { type: 'application/pdf' });
-        // Try Web Share API (attaches file directly to WhatsApp on mobile)
-        if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
-            await navigator.share({
-                title: 'Real-time Monitor',
-                text: 'Real-time Score Entry Monitor',
-                files: [pdfFile]
-            });
-            return;
-        }
-        // Fallback for desktop: download PDF + open WhatsApp so user can attach manually
-        const url = URL.createObjectURL(pdfBlob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'Realtime_Monitor.pdf';
-        a.click();
-        URL.revokeObjectURL(url);
-        const msg = encodeURIComponent('Real-time Score Entry Monitor - please attach the downloaded PDF');
-        window.open('https://wa.me/?text=' + msg, '_blank');
-    } catch (e) {
-        if (e.name === 'AbortError') return; // User cancelled share dialog
-        alert('Error sending PDF: ' + e.message);
     }
 }
 
@@ -10560,7 +11743,7 @@ async function clearScoresForClass() {
         ? `Clear all ${subject} scores for ${form.toUpperCase()}?` 
         : `Clear ALL subject scores for ${form.toUpperCase()}? (Student details will be preserved)`;
     
-    if (!confirm(confirmMsg)) return;
+    if (!await _confirmDialog(confirmMsg)) return;
 
     showLoading();
     updateLoadingPercent(10);
@@ -10736,7 +11919,7 @@ async function savePastedStudentList() {
 
     if (newStudents.length === 0) { alert('Could not parse any students. Use format: ExamNumber, Name, Sex (one per line).'); return; }
 
-    if (!confirm(`Parsed ${newStudents.length} student(s). This will OVERWRITE all existing students in ${form.toUpperCase()}. Continue?`)) return;
+    if (!await _confirmDialog(`Parsed ${newStudents.length} student(s). This will OVERWRITE all existing students in ${form.toUpperCase()}. Continue?`)) return;
 
     showLoading();
     updateLoadingPercent(10);
@@ -11646,6 +12829,89 @@ document.getElementById('archivedReportsViewBtn').addEventListener('click', sear
     document.addEventListener('mouseup', endMouseDrag, false);
     document.addEventListener('mouseleave', endMouseDrag, false);
     window.addEventListener('blur', endMouseDrag, false);
+})();
+
+// Class List only: no scrollbars; a finger anywhere on the screen pushes the
+// page up/down and the sheet left/right.
+(function () {
+    var root = document.documentElement;
+
+    function classListActive() {
+        var page = document.getElementById('classListPage');
+        if (!page) return false;
+        if (page.style.display === 'block') return true;
+        try { return window.getComputedStyle(page).display === 'block'; } catch (e) { return false; }
+    }
+
+    function syncClassListScroll() {
+        if (classListActive()) root.classList.add('classListFingerScroll');
+        else root.classList.remove('classListFingerScroll');
+    }
+
+    var previousGoToPage = window.goToPage;
+    if (previousGoToPage) {
+        window.goToPage = function (pageId) {
+            var result = previousGoToPage.apply(this, arguments);
+            syncClassListScroll();
+            return result;
+        };
+    }
+    syncClassListScroll();
+
+    var moveOptions = false;
+    try {
+        var probe = function () {};
+        var options = Object.defineProperty({}, 'passive', {
+            get: function () { moveOptions = {passive: false}; return false; }
+        });
+        window.addEventListener('classListScrollProbe', probe, options);
+        window.removeEventListener('classListScrollProbe', probe, options);
+    } catch (ignore) {}
+
+    var tracking = false, startX = 0, startY = 0, lastX = 0, lastY = 0;
+    var direction = '', sheet = null;
+
+    function stopSwipe() {
+        tracking = false;
+        direction = '';
+        sheet = null;
+    }
+
+    document.addEventListener('touchstart', function (event) {
+        stopSwipe();
+        if (!classListActive() || !event.touches || event.touches.length !== 1) return;
+        var touch = event.touches[0];
+        startX = lastX = touch.clientX;
+        startY = lastY = touch.clientY;
+        tracking = true;
+        // The sheet itself is the only left/right scroller on this page.
+        sheet = document.getElementById('classListTableWrapper');
+    }, false);
+
+    document.addEventListener('touchmove', function (event) {
+        if (!tracking || !classListActive() || !event.touches || event.touches.length !== 1) {
+            stopSwipe();
+            return;
+        }
+        var touch = event.touches[0];
+        var dx = touch.clientX - startX, dy = touch.clientY - startY;
+        if (!direction) {
+            if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+            direction = Math.abs(dy) > Math.abs(dx) ? 'vertical' : 'horizontal';
+        }
+        if (event.cancelable === false) { stopSwipe(); return; }
+        event.preventDefault();
+        if (direction === 'vertical') {
+            window.scrollBy(0, lastY - touch.clientY);
+            lastY = touch.clientY;
+        } else if (sheet) {
+            sheet.scrollLeft -= (touch.clientX - lastX);
+            lastX = touch.clientX;
+        }
+    }, moveOptions);
+
+    document.addEventListener('touchend', stopSwipe, false);
+    document.addEventListener('touchcancel', stopSwipe, false);
 })();
 </script>
 
