@@ -79,7 +79,7 @@
       "Bible Knowledge": "Jere",
       "Biology": "Mr Mwadzimbi",
       "Chemistry": "Mr Mtonga",
-      "Chichewa": "Mrs Masoambeta",
+      "Chichewa": "Mrs Chapita",
       "English": "Mtumodzi  S",
       "Geography": "Pandakwao",
       "History": "Lungu",
@@ -217,6 +217,7 @@
   "dayPasswordEnabled": false,
   "odlPasswordEnabled": false,
   "sneColumnVisible": false,
+  "sexColumnVisible": false,
   "setupPassword": "1972",
   "studentPasswords": {
     "form1": {
@@ -982,5 +983,10 @@
       "M0047/268": "3523"
     }
   },
-  "adminSetupEntryEnabled": false
+  "stampImage": "",
+  "stampDate": "",
+  "stampEnabled": true,
+  "uploadToggles": {},
+  "adminSetupEntryEnabled": false,
+  "hideReaccessSetup": true
 }
